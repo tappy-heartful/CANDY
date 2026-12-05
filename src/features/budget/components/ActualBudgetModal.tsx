@@ -10,6 +10,8 @@ import {
   removeActualBudgetProofFile,
   generateActualBudgetId,
 } from "../api/budget-client-service";
+import BudgetSplitInput from "./BudgetSplitInput";
+import { BudgetSplitMode, resolveSplitPayload } from "../lib/budget-split-utils";
 import styles from "./ActualBudgetModal.module.css";
 
 interface ActualBudgetModalProps {
@@ -57,9 +59,11 @@ export default function ActualBudgetModal({
   const [actName, setActName] = useState<string>("");
   const [actAmount, setActAmount] = useState<number | "">("");
   const [actMemo, setActMemo] = useState<string>("");
-  const [actSplitMode, setActSplitMode] = useState<"equal" | "custom">("equal");
+  const [actSplitMode, setActSplitMode] = useState<BudgetSplitMode>("equal");
   const [actMyRatio, setActMyRatio] = useState<number | "">(50);
   const [actPartnerRatio, setActPartnerRatio] = useState<number | "">(50);
+  const [actMyAmount, setActMyAmount] = useState<number | "">("");
+  const [actPartnerAmount, setActPartnerAmount] = useState<number | "">("");
 
   // 添付エビデンス
   const [actProofUrl, setActProofUrl] = useState<string>("");
@@ -122,6 +126,8 @@ export default function ActualBudgetModal({
     setActSplitMode("equal");
     setActMyRatio(50);
     setActPartnerRatio(50);
+    setActMyAmount("");
+    setActPartnerAmount("");
     setActProofUrl("");
     setActProofFileName("");
     setActProofFileType("");
@@ -195,17 +201,22 @@ export default function ActualBudgetModal({
       return;
     }
 
-    let splitRatio = 50;
-    if (actSplitMode === "equal") {
-      splitRatio = 50;
-    } else {
-      const myRatio = Number(actMyRatio) || 0;
-      const partnerRatio = Number(actPartnerRatio) || 0;
-      if (myRatio + partnerRatio !== 100) {
-        showDialog(actCategory === "income" ? "配分割合の合計が100%になるよう設定してください。" : "負担割合の合計が100%になるよう設定してください。");
-        return;
-      }
-      splitRatio = actTargetUid === currentUserId ? myRatio : partnerRatio;
+    const totalAmount = Number(actAmount);
+    const splitRes = resolveSplitPayload({
+      splitMode: actSplitMode,
+      totalAmount,
+      targetUid: actTargetUid,
+      currentUserId,
+      myRatio: actMyRatio,
+      partnerRatio: actPartnerRatio,
+      myAmount: actMyAmount,
+      partnerAmount: actPartnerAmount,
+      isIncome: actCategory === "income",
+    });
+
+    if (!splitRes.ok) {
+      showDialog(splitRes.errorMessage);
+      return;
     }
 
     try {
@@ -228,9 +239,11 @@ export default function ActualBudgetModal({
         category: actCategory,
         type: actType,
         name: actName.trim(),
-        amount: Number(actAmount),
+        amount: totalAmount,
         memo: actMemo.trim(),
-        splitRatio,
+        splitType: splitRes.splitType,
+        splitRatio: splitRes.splitRatio,
+        ...(splitRes.splitAmount !== undefined ? { splitAmount: splitRes.splitAmount } : {}),
         proofUrl: actProofUrl || undefined,
         proofFileName: actProofFileName || undefined,
         proofFileType: actProofFileType || undefined,
@@ -447,75 +460,25 @@ export default function ActualBudgetModal({
               </div>
 
               {/* 負担・配分設定 */}
-              <div className={`${styles.formGroup} ${styles.ratioFormGroup}`}>
-                <label className={styles.formLabel}>
-                  {actCategory === "income" ? "配分設定 (受取・権利の割合)" : "負担設定"}
-                </label>
-                  <div className={styles.splitModeSelector}>
-                    <label className={styles.radioLabelInline}>
-                      <input
-                        type="radio"
-                        name="actSplitMode"
-                        value="equal"
-                        checked={actSplitMode === "equal"}
-                        onChange={() => setActSplitMode("equal")}
-                      />
-                      折半 (5:5)
-                    </label>
-                    <label className={styles.radioLabelInline}>
-                      <input
-                        type="radio"
-                        name="actSplitMode"
-                        value="custom"
-                        checked={actSplitMode === "custom"}
-                        onChange={() => setActSplitMode("custom")}
-                      />
-                      比率を指定
-                    </label>
-                  </div>
-                  {actSplitMode === "custom" && (
-                    <div className={styles.ratioInputs}>
-                      <div className={styles.ratioInputWrapper}>
-                        <span>{myNickname}:</span>
-                        <input
-                          type="number"
-                          className={styles.ratioInput}
-                          min="0"
-                          max="100"
-                          value={actMyRatio}
-                          placeholder="50"
-                          onChange={(e) => {
-                            const val = e.target.value !== "" ? Number(e.target.value) : "";
-                            setActMyRatio(val);
-                            if (typeof val === "number") {
-                              setActPartnerRatio(100 - val);
-                            }
-                          }}
-                        />
-                        <span>%</span>
-                      </div>
-                      <div className={styles.ratioInputWrapper}>
-                        <span>{partnerNickname}:</span>
-                        <input
-                          type="number"
-                          className={styles.ratioInput}
-                          min="0"
-                          max="100"
-                          value={actPartnerRatio}
-                          placeholder="50"
-                          onChange={(e) => {
-                            const val = e.target.value !== "" ? Number(e.target.value) : "";
-                            setActPartnerRatio(val);
-                            if (typeof val === "number") {
-                              setActMyRatio(100 - val);
-                            }
-                          }}
-                        />
-                        <span>%</span>
-                      </div>
-                    </div>
-                  )}
-                </div>
+              <BudgetSplitInput
+                radioName="modalActSplitMode"
+                isIncome={actCategory === "income"}
+                totalAmount={actAmount}
+                myName={myNickname}
+                partnerName={partnerNickname}
+                hasPartner={Boolean(partnerUser)}
+                splitMode={actSplitMode}
+                onSplitModeChange={setActSplitMode}
+                myRatio={actMyRatio}
+                partnerRatio={actPartnerRatio}
+                onMyRatioChange={setActMyRatio}
+                onPartnerRatioChange={setActPartnerRatio}
+                myAmount={actMyAmount}
+                partnerAmount={actPartnerAmount}
+                onMyAmountChange={setActMyAmount}
+                onPartnerAmountChange={setActPartnerAmount}
+                theme="pink"
+              />
             </div>
           </div>
 

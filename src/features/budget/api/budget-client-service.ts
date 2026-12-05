@@ -1,5 +1,5 @@
 import { db, storage } from "@/src/lib/firebase";
-import { doc, getDoc, setDoc, deleteDoc, collection, query, where, getDocs, addDoc } from "firebase/firestore";
+import { doc, getDoc, setDoc, deleteDoc, collection, query, where, getDocs, addDoc, deleteField } from "firebase/firestore";
 import { BudgetMasterData, DefaultBudget, ActualBudget, MonthlyBudget, BudgetSettlementProof, BudgetSettlementPayment } from "@/src/lib/firestore/types";
 import { toPlainObject, sanitizeForFirestore } from "@/src/lib/firestore/utils";
 import { errorLog } from "@/src/lib/functions";
@@ -72,10 +72,14 @@ export async function saveDefaultBudget(data: Omit<DefaultBudget, "id" | "create
   const cleaned = cleanUndefined(data);
   if (data.id) {
     const docRef = doc(db, "defaultBudgets", data.id);
-    await setDoc(docRef, {
+    const updatePayload: Record<string, unknown> = {
       ...cleaned,
       updatedAt: now
-    }, { merge: true });
+    };
+    if (data.splitType !== "amount") {
+      updatePayload.splitAmount = deleteField();
+    }
+    await setDoc(docRef, updatePayload, { merge: true });
   } else {
     const { id, ...rest } = cleaned;
     const colRef = collection(db, "defaultBudgets");
@@ -123,10 +127,14 @@ export async function saveActualBudget(data: Omit<ActualBudget, "id" | "createdA
   const cleaned = cleanUndefined(data);
   if (data.id) {
     const docRef = doc(db, "actualBudgets", data.id);
-    await setDoc(docRef, {
+    const updatePayload: Record<string, unknown> = {
       ...cleaned,
       updatedAt: now
-    }, { merge: true });
+    };
+    if (data.splitType !== "amount") {
+      updatePayload.splitAmount = deleteField();
+    }
+    await setDoc(docRef, updatePayload, { merge: true });
   } else {
     const { id, ...rest } = cleaned;
     const colRef = collection(db, "actualBudgets");
@@ -174,7 +182,9 @@ export async function copyDefaultToActual(coupleKey: string, year: number, month
         name: item.name,
         amount: item.amount,
         memo: item.memo || "",
+        splitType: item.splitType || "ratio",
         splitRatio: item.splitRatio ?? 50,
+        ...(item.splitType === "amount" && item.splitAmount !== undefined ? { splitAmount: item.splitAmount } : {}),
         createdAt: now,
         updatedAt: now
       })
@@ -210,10 +220,14 @@ export async function saveMonthlyBudget(data: Omit<MonthlyBudget, "id" | "create
   const cleaned = cleanUndefined(data);
   if (data.id) {
     const docRef = doc(db, "monthlyBudgets", data.id);
-    await setDoc(docRef, {
+    const updatePayload: Record<string, unknown> = {
       ...cleaned,
       updatedAt: now
-    }, { merge: true });
+    };
+    if (data.splitType !== "amount") {
+      updatePayload.splitAmount = deleteField();
+    }
+    await setDoc(docRef, updatePayload, { merge: true });
   } else {
     const { id, ...rest } = cleaned;
     const colRef = collection(db, "monthlyBudgets");
@@ -258,7 +272,9 @@ export async function copyDefaultToMonthlyBudget(coupleKey: string, year: number
         name: item.name,
         amount: item.amount,
         memo: item.memo || "",
+        splitType: item.splitType || "ratio",
         splitRatio: item.splitRatio ?? 50,
+        ...(item.splitType === "amount" && item.splitAmount !== undefined ? { splitAmount: item.splitAmount } : {}),
         createdAt: now,
         updatedAt: now
       })

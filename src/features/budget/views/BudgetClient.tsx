@@ -34,6 +34,14 @@ import {
 } from "../api/budget-client-service";
 import BudgetMasterSettingsModal from "../components/BudgetMasterSettingsModal";
 import BudgetAnalysis from "../components/BudgetAnalysis";
+import BudgetSplitInput from "../components/BudgetSplitInput";
+import {
+  BudgetSplitMode,
+  calculateBudgetSplit,
+  formatSplitSummaryPC,
+  formatSplitSummaryMobile,
+  resolveSplitPayload,
+} from "../lib/budget-split-utils";
 
 
 export type BudgetSortOption =
@@ -90,9 +98,11 @@ export default function BudgetClient() {
   const [dfName, setDfName] = useState<string>("");
   const [dfAmount, setDfAmount] = useState<number | "">("");
   const [dfMemo, setDfMemo] = useState<string>("");
-  const [dfSplitMode, setDfSplitMode] = useState<"equal" | "custom">("equal");
+  const [dfSplitMode, setDfSplitMode] = useState<BudgetSplitMode>("equal");
   const [dfMyRatio, setDfMyRatio] = useState<number | "">(50);
   const [dfPartnerRatio, setDfPartnerRatio] = useState<number | "">(50);
+  const [dfMyAmount, setDfMyAmount] = useState<number | "">("");
+  const [dfPartnerAmount, setDfPartnerAmount] = useState<number | "">("");
 
   // 実際収支用のアクティブな年月
   const [actualYear, setActualYear] = useState<number>(
@@ -115,9 +125,11 @@ export default function BudgetClient() {
   const [actAmount, setActAmount] = useState<number | "">("");
   const [actMemo, setActMemo] = useState<string>("");
   const [showActForm, setShowActForm] = useState<boolean>(false);
-  const [actSplitMode, setActSplitMode] = useState<"equal" | "custom">("equal");
+  const [actSplitMode, setActSplitMode] = useState<BudgetSplitMode>("equal");
   const [actMyRatio, setActMyRatio] = useState<number | "">(50);
   const [actPartnerRatio, setActPartnerRatio] = useState<number | "">(50);
+  const [actMyAmount, setActMyAmount] = useState<number | "">("");
+  const [actPartnerAmount, setActPartnerAmount] = useState<number | "">("");
 
   // 毎月の予算データ
   const [monthlyBudgets, setMonthlyBudgets] = useState<MonthlyBudget[]>([]);
@@ -131,9 +143,11 @@ export default function BudgetClient() {
   const [mbAmount, setMbAmount] = useState<number | "">("");
   const [mbMemo, setMbMemo] = useState<string>("");
   const [showMbForm, setShowMbForm] = useState<boolean>(false);
-  const [mbSplitMode, setMbSplitMode] = useState<"equal" | "custom">("equal");
+  const [mbSplitMode, setMbSplitMode] = useState<BudgetSplitMode>("equal");
   const [mbMyRatio, setMbMyRatio] = useState<number | "">(50);
   const [mbPartnerRatio, setMbPartnerRatio] = useState<number | "">(50);
+  const [mbMyAmount, setMbMyAmount] = useState<number | "">("");
+  const [mbPartnerAmount, setMbPartnerAmount] = useState<number | "">("");
 
   // 詳細モーダル用
   const [selectedBudget, setSelectedBudget] = useState<any | null>(null);
@@ -612,17 +626,22 @@ export default function BudgetClient() {
       return;
     }
 
-    let splitRatio = 50;
-    if (dfSplitMode === "equal") {
-      splitRatio = 50;
-    } else {
-      const myRatio = Number(dfMyRatio) || 0;
-      const partnerRatio = Number(dfPartnerRatio) || 0;
-      if (myRatio + partnerRatio !== 100) {
-        showDialog(dfCategory === "income" ? "配分割合の合計が100%になるように設定してください。" : "負担割合の合計が100%になるように設定してください。");
-        return;
-      }
-      splitRatio = dfTargetUid === user?.uid ? myRatio : partnerRatio;
+    const totalAmount = Number(dfAmount);
+    const splitRes = resolveSplitPayload({
+      splitMode: dfSplitMode,
+      totalAmount,
+      targetUid: dfTargetUid,
+      currentUserId: user?.uid || "",
+      myRatio: dfMyRatio,
+      partnerRatio: dfPartnerRatio,
+      myAmount: dfMyAmount,
+      partnerAmount: dfPartnerAmount,
+      isIncome: dfCategory === "income",
+    });
+
+    if (!splitRes.ok) {
+      showDialog(splitRes.errorMessage);
+      return;
     }
 
     try {
@@ -634,9 +653,11 @@ export default function BudgetClient() {
         category: dfCategory,
         type: dfType,
         name: dfName,
-        amount: Number(dfAmount),
+        amount: totalAmount,
         memo: dfMemo,
-        splitRatio
+        splitType: splitRes.splitType,
+        splitRatio: splitRes.splitRatio,
+        ...(splitRes.splitAmount !== undefined ? { splitAmount: splitRes.splitAmount } : {})
       });
 
       resetDfForm();
@@ -659,6 +680,8 @@ export default function BudgetClient() {
     setDfSplitMode("equal");
     setDfMyRatio(50);
     setDfPartnerRatio(50);
+    setDfMyAmount("");
+    setDfPartnerAmount("");
   };
 
   const handleEditDefault = (item: DefaultBudget) => {
@@ -670,20 +693,25 @@ export default function BudgetClient() {
     setDfAmount(item.amount);
     setDfMemo(item.memo || "");
 
-    const ratio = item.splitRatio ?? 50;
-    if (ratio === 50) {
+    const split = calculateBudgetSplit(item, user?.uid);
+    if (split.isAmountMode) {
+      setDfSplitMode("amount");
+      setDfMyAmount(split.myShare);
+      setDfPartnerAmount(split.partnerShare);
+      setDfMyRatio(50);
+      setDfPartnerRatio(50);
+    } else if (split.isEqual) {
       setDfSplitMode("equal");
       setDfMyRatio(50);
       setDfPartnerRatio(50);
+      setDfMyAmount("");
+      setDfPartnerAmount("");
     } else {
-      setDfSplitMode("custom");
-      if (item.uid === user?.uid) {
-        setDfMyRatio(ratio);
-        setDfPartnerRatio(100 - ratio);
-      } else {
-        setDfMyRatio(100 - ratio);
-        setDfPartnerRatio(ratio);
-      }
+      setDfSplitMode("ratio");
+      setDfMyRatio(split.myRatio);
+      setDfPartnerRatio(split.partnerRatio);
+      setDfMyAmount("");
+      setDfPartnerAmount("");
     }
 
     // 入力エリアへスクロール
@@ -713,18 +741,24 @@ export default function BudgetClient() {
       return;
     }
 
-    let splitRatio = 50;
-    if (actSplitMode === "equal") {
-      splitRatio = 50;
-    } else {
-      const myRatio = Number(actMyRatio) || 0;
-      const partnerRatio = Number(actPartnerRatio) || 0;
-      if (myRatio + partnerRatio !== 100) {
-        showDialog(actCategory === "income" ? "配分割合の合計が100%になるように設定してください。" : "負担割合の合計が100%になるように設定してください。");
-        return;
-      }
-      splitRatio = actTargetUid === user?.uid ? myRatio : partnerRatio;
+    const totalAmount = Number(actAmount);
+    const splitRes = resolveSplitPayload({
+      splitMode: actSplitMode,
+      totalAmount,
+      targetUid: actTargetUid,
+      currentUserId: user?.uid || "",
+      myRatio: actMyRatio,
+      partnerRatio: actPartnerRatio,
+      myAmount: actMyAmount,
+      partnerAmount: actPartnerAmount,
+      isIncome: actCategory === "income",
+    });
+
+    if (!splitRes.ok) {
+      showDialog(splitRes.errorMessage);
+      return;
     }
+
     try {
       showSpinner();
       await saveActualBudget({
@@ -737,9 +771,11 @@ export default function BudgetClient() {
         category: actCategory,
         type: actType,
         name: actName,
-        amount: Number(actAmount),
+        amount: totalAmount,
         memo: actMemo,
-        splitRatio,
+        splitType: splitRes.splitType,
+        splitRatio: splitRes.splitRatio,
+        ...(splitRes.splitAmount !== undefined ? { splitAmount: splitRes.splitAmount } : {}),
         proofUrl: actProofUrl || undefined,
         proofFileName: actProofFileName || undefined,
         proofFileType: actProofFileType || undefined
@@ -769,6 +805,8 @@ export default function BudgetClient() {
     setActSplitMode("equal");
     setActMyRatio(50);
     setActPartnerRatio(50);
+    setActMyAmount("");
+    setActPartnerAmount("");
     setActProofUrl("");
     setActProofFileName("");
     setActProofFileType("");
@@ -787,20 +825,25 @@ export default function BudgetClient() {
     setActProofFileName(item.proofFileName || "");
     setActProofFileType(item.proofFileType || "");
 
-    const ratio = item.splitRatio ?? 50;
-    if (ratio === 50) {
+    const split = calculateBudgetSplit(item, user?.uid);
+    if (split.isAmountMode) {
+      setActSplitMode("amount");
+      setActMyAmount(split.myShare);
+      setActPartnerAmount(split.partnerShare);
+      setActMyRatio(50);
+      setActPartnerRatio(50);
+    } else if (split.isEqual) {
       setActSplitMode("equal");
       setActMyRatio(50);
       setActPartnerRatio(50);
+      setActMyAmount("");
+      setActPartnerAmount("");
     } else {
-      setActSplitMode("custom");
-      if (item.uid === user?.uid) {
-        setActMyRatio(ratio);
-        setActPartnerRatio(100 - ratio);
-      } else {
-        setActMyRatio(100 - ratio);
-        setActPartnerRatio(ratio);
-      }
+      setActSplitMode("ratio");
+      setActMyRatio(split.myRatio);
+      setActPartnerRatio(split.partnerRatio);
+      setActMyAmount("");
+      setActPartnerAmount("");
     }
 
     setShowActForm(true);
@@ -846,18 +889,24 @@ export default function BudgetClient() {
       return;
     }
 
-    let splitRatio = 50;
-    if (mbSplitMode === "equal") {
-      splitRatio = 50;
-    } else {
-      const myRatio = Number(mbMyRatio) || 0;
-      const partnerRatio = Number(mbPartnerRatio) || 0;
-      if (myRatio + partnerRatio !== 100) {
-        showDialog(mbCategory === "income" ? "配分割合の合計が100%になるように設定してください。" : "負担割合の合計が100%になるように設定してください。");
-        return;
-      }
-      splitRatio = mbTargetUid === user?.uid ? myRatio : partnerRatio;
+    const totalAmount = Number(mbAmount);
+    const splitRes = resolveSplitPayload({
+      splitMode: mbSplitMode,
+      totalAmount,
+      targetUid: mbTargetUid,
+      currentUserId: user?.uid || "",
+      myRatio: mbMyRatio,
+      partnerRatio: mbPartnerRatio,
+      myAmount: mbMyAmount,
+      partnerAmount: mbPartnerAmount,
+      isIncome: mbCategory === "income",
+    });
+
+    if (!splitRes.ok) {
+      showDialog(splitRes.errorMessage);
+      return;
     }
+
     try {
       showSpinner();
       await saveMonthlyBudget({
@@ -869,9 +918,11 @@ export default function BudgetClient() {
         category: mbCategory,
         type: mbType,
         name: mbName,
-        amount: Number(mbAmount),
+        amount: totalAmount,
         memo: mbMemo,
-        splitRatio
+        splitType: splitRes.splitType,
+        splitRatio: splitRes.splitRatio,
+        ...(splitRes.splitAmount !== undefined ? { splitAmount: splitRes.splitAmount } : {})
       });
       resetMbForm();
       setShowMbForm(false);
@@ -897,6 +948,8 @@ export default function BudgetClient() {
     setMbSplitMode("equal");
     setMbMyRatio(50);
     setMbPartnerRatio(50);
+    setMbMyAmount("");
+    setMbPartnerAmount("");
   };
 
   const handleEditMonthly = (item: MonthlyBudget) => {
@@ -908,20 +961,25 @@ export default function BudgetClient() {
     setMbAmount(item.amount);
     setMbMemo(item.memo || "");
 
-    const ratio = item.splitRatio ?? 50;
-    if (ratio === 50) {
+    const split = calculateBudgetSplit(item, user?.uid);
+    if (split.isAmountMode) {
+      setMbSplitMode("amount");
+      setMbMyAmount(split.myShare);
+      setMbPartnerAmount(split.partnerShare);
+      setMbMyRatio(50);
+      setMbPartnerRatio(50);
+    } else if (split.isEqual) {
       setMbSplitMode("equal");
       setMbMyRatio(50);
       setMbPartnerRatio(50);
+      setMbMyAmount("");
+      setMbPartnerAmount("");
     } else {
-      setMbSplitMode("custom");
-      if (item.uid === user?.uid) {
-        setMbMyRatio(ratio);
-        setMbPartnerRatio(100 - ratio);
-      } else {
-        setMbMyRatio(100 - ratio);
-        setMbPartnerRatio(ratio);
-      }
+      setMbSplitMode("ratio");
+      setMbMyRatio(split.myRatio);
+      setMbPartnerRatio(split.partnerRatio);
+      setMbMyAmount("");
+      setMbPartnerAmount("");
     }
 
     setShowMbForm(true);
@@ -998,17 +1056,15 @@ export default function BudgetClient() {
 
     expenses.forEach(item => {
       const amount = item.amount || 0;
-      const ratio = item.splitRatio !== undefined ? item.splitRatio : 50;
+      const split = calculateBudgetSplit(item, user.uid);
 
       if (item.uid === user.uid) {
         myPaid += amount;
-        myBurden += amount * (ratio / 100);
-        partnerBurden += amount * ((100 - ratio) / 100);
       } else {
         partnerPaid += amount;
-        partnerBurden += amount * (ratio / 100);
-        myBurden += amount * ((100 - ratio) / 100);
       }
+      myBurden += split.myShare;
+      partnerBurden += split.partnerShare;
     });
 
     let myReceived = 0;
@@ -1018,17 +1074,15 @@ export default function BudgetClient() {
 
     incomes.forEach(item => {
       const amount = item.amount || 0;
-      const ratio = item.splitRatio !== undefined ? item.splitRatio : 50;
+      const split = calculateBudgetSplit(item, user.uid);
 
       if (item.uid === user.uid) {
         myReceived += amount;
-        myIncomeShare += amount * (ratio / 100);
-        partnerIncomeShare += amount * ((100 - ratio) / 100);
       } else {
         partnerReceived += amount;
-        partnerIncomeShare += amount * (ratio / 100);
-        myIncomeShare += amount * ((100 - ratio) / 100);
       }
+      myIncomeShare += split.myShare;
+      partnerIncomeShare += split.partnerShare;
     });
 
     // 支出差額（自分が多く支払った分がプラス）
@@ -1331,10 +1385,7 @@ export default function BudgetClient() {
           <td className={styles.nameCell}>{item.name}</td>
           <td className={styles.amountCell}>{formatCurrency(item.amount)}</td>
           <td className={styles.ratioCell}>
-            {item.splitRatio === undefined || item.splitRatio === 50 ? "折半" :
-              item.uid === user?.uid ? `自分:${item.splitRatio}% / 相手:${100 - item.splitRatio}%` :
-              `自分:${100 - item.splitRatio}% / 相手:${item.splitRatio}%`
-            }
+            {formatSplitSummaryPC(item, user?.uid)}
           </td>
           <td className={styles.memoCell}>{item.memo || "-"}</td>
           <td className={styles.actionCell}>
@@ -1381,10 +1432,7 @@ export default function BudgetClient() {
             )}
             <span className={styles.mobileCardRatio}>
               {item.category === "income" ? "配分: " : "負担: "}
-              {item.splitRatio === undefined || item.splitRatio === 50 ? "折半" : 
-                item.uid === user?.uid ? `自分:${item.splitRatio}%` :
-                `相手:${item.splitRatio}%`
-              }
+              {formatSplitSummaryMobile(item, user?.uid)}
             </span>
           </div>
         </div>
@@ -1429,7 +1477,7 @@ export default function BudgetClient() {
               <th>人</th>
               <th>名前</th>
               <th>金額</th>
-              <th>負担割合</th>
+              <th>負担・配分</th>
               <th>備考</th>
               <th>操作</th>
             </tr>
@@ -2071,75 +2119,25 @@ export default function BudgetClient() {
                   </div>
 
                   {/* 負担・配分設定 */}
-                  <div className={`${styles.formGroup} ${styles.ratioFormGroup}`}>
-                    <label className={styles.formLabel}>
-                      {actCategory === "income" ? "配分設定 (受取・権利の割合)" : "負担設定"}
-                    </label>
-                      <div className={styles.splitModeSelector}>
-                        <label className={styles.radioLabelInline}>
-                          <input
-                            type="radio"
-                            name="actSplitMode"
-                            value="equal"
-                            checked={actSplitMode === "equal"}
-                            onChange={() => setActSplitMode("equal")}
-                          />
-                          折半 (5:5)
-                        </label>
-                        <label className={styles.radioLabelInline}>
-                          <input
-                            type="radio"
-                            name="actSplitMode"
-                            value="custom"
-                            checked={actSplitMode === "custom"}
-                            onChange={() => setActSplitMode("custom")}
-                          />
-                          比率を指定
-                        </label>
-                      </div>
-                      {actSplitMode === "custom" && (
-                        <div className={styles.ratioInputs}>
-                          <div className={styles.ratioInputWrapper}>
-                            <span>{myName}:</span>
-                            <input
-                              type="number"
-                              className={styles.ratioInput}
-                              min="0"
-                              max="100"
-                              value={actMyRatio}
-                              placeholder="50"
-                              onChange={(e) => {
-                                const val = e.target.value !== "" ? Number(e.target.value) : "";
-                                setActMyRatio(val);
-                                if (typeof val === "number") {
-                                  setActPartnerRatio(100 - val);
-                                }
-                              }}
-                            />
-                            <span>%</span>
-                          </div>
-                          <div className={styles.ratioInputWrapper}>
-                            <span>{partnerName}:</span>
-                            <input
-                              type="number"
-                              className={styles.ratioInput}
-                              min="0"
-                              max="100"
-                              value={actPartnerRatio}
-                              placeholder="50"
-                              onChange={(e) => {
-                                const val = e.target.value !== "" ? Number(e.target.value) : "";
-                                setActPartnerRatio(val);
-                                if (typeof val === "number") {
-                                  setActMyRatio(100 - val);
-                                }
-                              }}
-                            />
-                            <span>%</span>
-                          </div>
-                        </div>
-                      )}
-                    </div>
+                  <BudgetSplitInput
+                    radioName="actSplitMode"
+                    isIncome={actCategory === "income"}
+                    totalAmount={actAmount}
+                    myName={myName}
+                    partnerName={partnerName}
+                    hasPartner={Boolean(partnerUser)}
+                    splitMode={actSplitMode}
+                    onSplitModeChange={setActSplitMode}
+                    myRatio={actMyRatio}
+                    partnerRatio={actPartnerRatio}
+                    onMyRatioChange={setActMyRatio}
+                    onPartnerRatioChange={setActPartnerRatio}
+                    myAmount={actMyAmount}
+                    partnerAmount={actPartnerAmount}
+                    onMyAmountChange={setActMyAmount}
+                    onPartnerAmountChange={setActPartnerAmount}
+                    theme="purple"
+                  />
                 </div>
               </div>
 
@@ -2310,76 +2308,26 @@ export default function BudgetClient() {
                       />
                     </div>
 
-                    {/* 負担設定 */}
-                    {mbCategory !== "income" && (
-                      <div className={`${styles.formGroup} ${styles.ratioFormGroup}`}>
-                        <label className={styles.formLabel}>負担設定</label>
-                        <div className={styles.splitModeSelector}>
-                          <label className={styles.radioLabelInline}>
-                            <input
-                              type="radio"
-                              name="mbSplitMode"
-                              value="equal"
-                              checked={mbSplitMode === "equal"}
-                              onChange={() => setMbSplitMode("equal")}
-                            />
-                            折半 (5:5)
-                          </label>
-                          <label className={styles.radioLabelInline}>
-                            <input
-                              type="radio"
-                              name="mbSplitMode"
-                              value="custom"
-                              checked={mbSplitMode === "custom"}
-                              onChange={() => setMbSplitMode("custom")}
-                            />
-                            比率を指定
-                          </label>
-                        </div>
-                        {mbSplitMode === "custom" && (
-                          <div className={styles.ratioInputs}>
-                            <div className={styles.ratioInputWrapper}>
-                              <span>{myName}:</span>
-                              <input
-                                type="number"
-                                min="0"
-                                max="100"
-                                className={styles.ratioInput}
-                                value={mbMyRatio}
-                                onChange={(e) => {
-                                  const val = e.target.value === "" ? "" : Number(e.target.value);
-                                  setMbMyRatio(val);
-                                  if (val !== "" && val >= 0 && val <= 100) {
-                                    setMbPartnerRatio(100 - val);
-                                  }
-                                }}
-                              />
-                              <span>%</span>
-                            </div>
-                            {partnerUser && (
-                              <div className={styles.ratioInputWrapper}>
-                                <span>{partnerName}:</span>
-                                <input
-                                  type="number"
-                                  min="0"
-                                  max="100"
-                                  className={styles.ratioInput}
-                                  value={mbPartnerRatio}
-                                  onChange={(e) => {
-                                    const val = e.target.value === "" ? "" : Number(e.target.value);
-                                    setMbPartnerRatio(val);
-                                    if (val !== "" && val >= 0 && val <= 100) {
-                                      setMbMyRatio(100 - val);
-                                    }
-                                  }}
-                                />
-                                <span>%</span>
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    )}
+                    {/* 負担・配分設定 */}
+                    <BudgetSplitInput
+                      radioName="mbSplitMode"
+                      isIncome={mbCategory === "income"}
+                      totalAmount={mbAmount}
+                      myName={myName}
+                      partnerName={partnerName}
+                      hasPartner={Boolean(partnerUser)}
+                      splitMode={mbSplitMode}
+                      onSplitModeChange={setMbSplitMode}
+                      myRatio={mbMyRatio}
+                      partnerRatio={mbPartnerRatio}
+                      onMyRatioChange={setMbMyRatio}
+                      onPartnerRatioChange={setMbPartnerRatio}
+                      myAmount={mbMyAmount}
+                      partnerAmount={mbPartnerAmount}
+                      onMyAmountChange={setMbMyAmount}
+                      onPartnerAmountChange={setMbPartnerAmount}
+                      theme="purple"
+                    />
                   </div>
 
                   <div className={styles.modalActions}>
@@ -2510,76 +2458,26 @@ export default function BudgetClient() {
                   />
                 </div>
 
-                {/* 負担設定 */}
-                {dfCategory !== "income" && (
-                  <div className={`${styles.formGroup} ${styles.ratioFormGroup}`}>
-                    <label className={styles.formLabel}>負担設定</label>
-                    <div className={styles.splitModeSelector}>
-                      <label className={styles.radioLabelInline}>
-                        <input
-                          type="radio"
-                          name="dfSplitMode"
-                          value="equal"
-                          checked={dfSplitMode === "equal"}
-                          onChange={() => setDfSplitMode("equal")}
-                        />
-                        折半 (5:5)
-                      </label>
-                      <label className={styles.radioLabelInline}>
-                        <input
-                          type="radio"
-                          name="dfSplitMode"
-                          value="custom"
-                          checked={dfSplitMode === "custom"}
-                          onChange={() => setDfSplitMode("custom")}
-                        />
-                        比率を指定
-                      </label>
-                    </div>
-                    {dfSplitMode === "custom" && (
-                      <div className={styles.ratioInputs}>
-                        <div className={styles.ratioInputWrapper}>
-                          <span>{myName}:</span>
-                          <input
-                            type="number"
-                            className={styles.ratioInput}
-                            min="0"
-                            max="100"
-                            value={dfMyRatio}
-                            placeholder="50"
-                            onChange={(e) => {
-                              const val = e.target.value !== "" ? Number(e.target.value) : "";
-                              setDfMyRatio(val);
-                              if (typeof val === "number") {
-                                setDfPartnerRatio(100 - val);
-                              }
-                            }}
-                          />
-                          <span>%</span>
-                        </div>
-                        <div className={styles.ratioInputWrapper}>
-                          <span>{partnerName}:</span>
-                          <input
-                            type="number"
-                            className={styles.ratioInput}
-                            min="0"
-                            max="100"
-                            value={dfPartnerRatio}
-                            placeholder="50"
-                            onChange={(e) => {
-                              const val = e.target.value !== "" ? Number(e.target.value) : "";
-                              setDfPartnerRatio(val);
-                              if (typeof val === "number") {
-                                setDfMyRatio(100 - val);
-                              }
-                            }}
-                          />
-                          <span>%</span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
+                {/* 負担・配分設定 */}
+                <BudgetSplitInput
+                  radioName="dfSplitMode"
+                  isIncome={dfCategory === "income"}
+                  totalAmount={dfAmount}
+                  myName={myName}
+                  partnerName={partnerName}
+                  hasPartner={Boolean(partnerUser)}
+                  splitMode={dfSplitMode}
+                  onSplitModeChange={setDfSplitMode}
+                  myRatio={dfMyRatio}
+                  partnerRatio={dfPartnerRatio}
+                  onMyRatioChange={setDfMyRatio}
+                  onPartnerRatioChange={setDfPartnerRatio}
+                  myAmount={dfMyAmount}
+                  partnerAmount={dfPartnerAmount}
+                  onMyAmountChange={setDfMyAmount}
+                  onPartnerAmountChange={setDfPartnerAmount}
+                  theme="purple"
+                />
               </div>
 
               <div className={styles.formActions}>
@@ -2641,31 +2539,44 @@ export default function BudgetClient() {
                   </span>
                 </span>
               </div>
-              {selectedBudget.category !== "income" && (
-                <div className={styles.detailRow}>
-                  <span className={styles.detailLabel}>負担割合:</span>
-                  <div className={styles.detailRatioBlock}>
-                    {(() => {
-                      const ratio = selectedBudget.splitRatio !== undefined ? selectedBudget.splitRatio : 50;
-                      const isMe = selectedBudget.uid === user?.uid;
-                      const myShare = isMe ? ratio : 100 - ratio;
-                      const partnerShare = isMe ? 100 - ratio : ratio;
-                      return (
-                        <>
-                          <div className={styles.detailRatioItem}>
-                            <span>{myName}:</span>
-                            <strong>{myShare}%</strong> ({formatCurrency(selectedBudget.amount * (myShare / 100))})
-                          </div>
-                          <div className={styles.detailRatioItem}>
-                            <span>{partnerName}:</span>
-                            <strong>{partnerShare}%</strong> ({formatCurrency(selectedBudget.amount * (partnerShare / 100))})
-                          </div>
-                        </>
-                      );
-                    })()}
-                  </div>
+              <div className={styles.detailRow}>
+                <span className={styles.detailLabel}>
+                  {selectedBudget.category === "income" ? "配分設定:" : "負担設定:"}
+                </span>
+                <div className={styles.detailRatioBlock}>
+                  {(() => {
+                    const split = calculateBudgetSplit(selectedBudget, user?.uid);
+                    return (
+                      <>
+                        <div className={styles.detailRatioItem}>
+                          <span>{myName}:</span>
+                          {split.isAmountMode ? (
+                            <span>
+                              <strong>{formatCurrency(split.myShare)}</strong> ({split.myRatio.toFixed(1)}%)
+                            </span>
+                          ) : (
+                            <span>
+                              <strong>{split.myRatio}%</strong> ({formatCurrency(split.myShare)})
+                            </span>
+                          )}
+                        </div>
+                        <div className={styles.detailRatioItem}>
+                          <span>{partnerName}:</span>
+                          {split.isAmountMode ? (
+                            <span>
+                              <strong>{formatCurrency(split.partnerShare)}</strong> ({split.partnerRatio.toFixed(1)}%)
+                            </span>
+                          ) : (
+                            <span>
+                              <strong>{split.partnerRatio}%</strong> ({formatCurrency(split.partnerShare)})
+                            </span>
+                          )}
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
-              )}
+              </div>
               <div className={styles.detailRow}>
                 <span className={styles.detailLabel}>備考:</span>
                 <span className={styles.detailValue}>{selectedBudget.memo || "（なし）"}</span>
@@ -2781,7 +2692,7 @@ export default function BudgetClient() {
                   • {myName} の実質負担: <strong>{formatCurrency(setSum.myNetBurden)}</strong> (支出負担 {formatCurrency(setSum.myBurden)} - 収入配分 {formatCurrency(setSum.myIncomeShare)})<br />
                   • {partnerName} の実質負担: <strong>{formatCurrency(setSum.partnerNetBurden)}</strong> (支出負担 {formatCurrency(setSum.partnerBurden)} - 収入配分 {formatCurrency(setSum.partnerIncomeShare)})<br />
                   <span style={{ fontSize: "11px", color: "#888" }}>
-                    (※ 各項目の設定割合「金額 × 比率 %」の合算値です。未設定項目は折半 50% として計算されます)
+                    (※ 各項目の設定「比率 %」または「金額指定」に基づく合算値です。未設定項目は折半 50% として計算されます)
                   </span>
                 </div>
               </div>

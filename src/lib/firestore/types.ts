@@ -394,7 +394,9 @@ export interface DefaultBudget {
   name: string; // 項目名
   amount: number; // 金額
   memo?: string; // 備考
+  splitType?: "ratio" | "amount"; // 負担・配分の指定方式 ("ratio": 割合% [デフォルト], "amount": 金額円)
   splitRatio?: number; // 負担割合（支払者・対象者の負担率 %、0〜100、デフォルト50）
+  splitAmount?: number; // 負担金額（支払者・対象者の負担・配分額 円、splitType === "amount" の場合に使用）
   createdAt: number;
   updatedAt: number;
 }
@@ -411,7 +413,9 @@ export interface ActualBudget {
   name: string; // 項目名
   amount: number; // 金額
   memo?: string; // 備考
+  splitType?: "ratio" | "amount"; // 負担・配分の指定方式 ("ratio": 割合% [デフォルト], "amount": 金額円)
   splitRatio?: number; // 負担割合（支払者・対象者の負担率 %、0〜100、デフォルト50）
+  splitAmount?: number; // 負担金額（支払者・対象者の負担・配分額 円、splitType === "amount" の場合に使用）
   proofUrl?: string; // 領収書等のエビデンスファイルURL
   proofFileName?: string; // ファイル名
   proofFileType?: string; // ファイル種別 ("image" | "pdf")
@@ -430,7 +434,9 @@ export interface MonthlyBudget {
   name: string; // 項目名
   amount: number; // 金額
   memo?: string; // 備考
+  splitType?: "ratio" | "amount"; // 負担・配分の指定方式 ("ratio": 割合% [デフォルト], "amount": 金額円)
   splitRatio?: number; // 負担割合（支払者・対象者の負担率 %、0〜100、デフォルト50）
+  splitAmount?: number; // 負担金額（支払者・対象者の負担・配分額 円、splitType === "amount" の場合に使用）
   createdAt: number;
   updatedAt: number;
 }

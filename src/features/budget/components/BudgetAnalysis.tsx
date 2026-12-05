@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from "react";
 import { BudgetCategory, BudgetType, ActualBudget, User as FirestoreUser } from "@/src/lib/firestore/types";
+import { calculateBudgetSplit } from "../lib/budget-split-utils";
 import styles from "./BudgetAnalysis.module.css";
 
 interface BudgetAnalysisProps {
@@ -132,16 +133,9 @@ export default function BudgetAnalysis({
     let partnerBurden = 0;
 
     expenses.forEach(item => {
-      const amount = item.amount || 0;
-      const ratio = item.splitRatio !== undefined ? item.splitRatio : 50;
-
-      if (item.uid === user.uid) {
-        myBurden += amount * (ratio / 100);
-        partnerBurden += amount * ((100 - ratio) / 100);
-      } else {
-        partnerBurden += amount * (ratio / 100);
-        myBurden += amount * ((100 - ratio) / 100);
-      }
+      const split = calculateBudgetSplit(item, user.uid);
+      myBurden += split.myShare;
+      partnerBurden += split.partnerShare;
     });
 
     const totalBurden = myBurden + partnerBurden;
