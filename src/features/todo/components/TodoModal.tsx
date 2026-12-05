@@ -17,6 +17,7 @@ interface TodoModalProps {
     title: string;
     groupId: string;
     type: "personal" | "couple";
+    isPrivate: boolean;
     uid: string;
     date?: string;
     dateMode?: "due" | "on";
@@ -32,6 +33,7 @@ interface TodoModalProps {
     title: string;
     groupId: string;
     type: "personal" | "couple";
+    isPrivate: boolean;
     uid: string;
     date?: string;
     dateMode?: "due" | "on";
@@ -69,6 +71,7 @@ export default function TodoModal({
   const [title, setTitle] = useState("");
   const [groupId, setGroupId] = useState("");
   const [type, setType] = useState<"personal" | "couple">("personal");
+  const [isPrivate, setIsPrivate] = useState(false);
   const [uid, setUid] = useState("");
   const [dateSettings, setDateSettings] = useState<DateSetting[]>([]);
   const [steps, setSteps] = useState<TodoStep[]>([]);
@@ -99,6 +102,7 @@ export default function TodoModal({
         setTitle(todo.title);
         setGroupId(todo.groupId || "");
         setType(todo.type);
+        setIsPrivate(Boolean(todo.isPrivate));
         setUid(todo.uid || currentUserId);
         setDateSettings([
           { id: Math.random().toString(), date: todo.date || "", dateMode: todo.dateMode || "due" }
@@ -109,6 +113,7 @@ export default function TodoModal({
         setTitle("");
         setGroupId(getDefaultGroupId(groups));
         setType("personal");
+        setIsPrivate(false);
         setUid(currentUserId);
         setDateSettings([
           { id: Math.random().toString(), date: defaultDate || "", dateMode: "due" }
@@ -194,13 +199,16 @@ export default function TodoModal({
 
   const handleSave = () => {
     const cleanSteps = steps.filter(s => s.title.trim() !== "");
+    const finalType = isPrivate ? "personal" : type;
+    const finalUid = isPrivate ? currentUserId : (uid || currentUserId);
     if (isEdit) {
       const firstSetting = dateSettings[0] || { date: "", dateMode: "due" };
       onSave({
         title,
         groupId,
-        type,
-        uid: uid || currentUserId,
+        type: finalType,
+        isPrivate,
+        uid: finalUid,
         date: firstSetting.date,
         dateMode: firstSetting.dateMode as "due" | "on",
         isCompleted,
@@ -210,8 +218,9 @@ export default function TodoModal({
       onSave({
         title,
         groupId,
-        type,
-        uid: uid || currentUserId,
+        type: finalType,
+        isPrivate,
+        uid: finalUid,
         dates: dateSettings.map((s) => ({
           date: s.date,
           dateMode: s.dateMode as "due" | "on"
@@ -242,8 +251,9 @@ export default function TodoModal({
       onCopy({
         title: title.trim(),
         groupId,
-        type,
-        uid: uid || currentUserId,
+        type: isPrivate ? "personal" : type,
+        isPrivate,
+        uid: isPrivate ? currentUserId : (uid || currentUserId),
         date: firstSetting.date,
         dateMode: firstSetting.dateMode as "due" | "on",
         dates: dateSettings.map((s) => ({
@@ -349,6 +359,7 @@ export default function TodoModal({
                     checked={type === "personal" && uid === partnerUid}
                     onChange={() => {
                       setType("personal");
+                      setIsPrivate(false);
                       setUid(partnerUid);
                     }}
                   />
@@ -363,12 +374,43 @@ export default function TodoModal({
                   checked={type === "couple"}
                   onChange={() => {
                     setType("couple");
+                    setIsPrivate(false);
                     setUid(todo?.uid || currentUserId);
                   }}
                 />
                 2人
               </label>
             </div>
+          </div>
+
+          <div className={styles.privateToggleBox}>
+            <div className={styles.privateToggleRow}>
+              <label className={styles.privateToggleLabel} htmlFor="todo-is-private">
+                <i className="fa-solid fa-lock" style={{ marginRight: "6px", color: isPrivate ? "#9B7CC3" : "#999" }}></i>
+                自分専用にする（相手に表示しない）
+              </label>
+              <label className={styles.toggleSwitch}>
+                <input
+                  id="todo-is-private"
+                  type="checkbox"
+                  checked={isPrivate}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setIsPrivate(checked);
+                    if (checked) {
+                      setType("personal");
+                      setUid(currentUserId);
+                    }
+                  }}
+                />
+                <span className={styles.slider}></span>
+              </label>
+            </div>
+            {isPrivate && (
+              <p className={styles.privateHint}>
+                {partnerNickname}の画面・カレンダー・LINE通知には表示されません（共有設定は「{myNickname}」になります）。
+              </p>
+            )}
           </div>
 
           <div className={styles.formGroup}>

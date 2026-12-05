@@ -28,6 +28,7 @@ import BirthdayCelebration from "../components/BirthdayCelebration";
 import FireworksCanvas from "../components/FireworksCanvas";
 import ActualBudgetModal from "@/src/features/budget/components/ActualBudgetModal";
 import { isTodayBirthday } from "../utils/birthday";
+import { isVisibleToUser } from "@/src/lib/visibility";
 
 const CLOCK_THEMES = [
   "themePinkyRibbon",
@@ -147,6 +148,7 @@ export default function HomeClient() {
     const currentHourMin = `${String(today.getHours()).padStart(2, '0')}:${String(today.getMinutes()).padStart(2, '0')}`;
 
     const validEvents = events.filter(e => {
+      if (!isVisibleToUser(e, currentUserId)) return false;
       if (e.endDate < todayStr) return false;
       if (e.endDate === todayStr && !e.isAllDay && e.endTime) {
         if (e.endTime < currentHourMin) return false;
@@ -170,6 +172,7 @@ export default function HomeClient() {
 
   const processTodos = useCallback((allTodos: Todo[], userId: string) => {
     const userTodos = allTodos.filter(t => {
+      if (!isVisibleToUser(t, userId)) return false;
       if (t.isCompleted) return false;
       const isCouple = (t.type || "").trim().toLowerCase() === "couple";
       const isMe = t.uid === userId;
@@ -213,7 +216,7 @@ export default function HomeClient() {
 
   const refreshTodos = async (userId: string) => {
     try {
-      const allTodos = await getTodosForCalendar();
+      const allTodos = await getTodosForCalendar(userId);
       setAllCalendarTodos(allTodos);
       processTodos(allTodos, userId);
     } catch (e) {
@@ -257,7 +260,7 @@ export default function HomeClient() {
 
       // 段階的フェッチ（Staged Fetching）:
       // 1. 最重要: カレンダーイベント（今月分42日グリッド）を最優先で取得・即時反映
-      const fetchEvents = getEventsByMonth(todayYear, todayMonth)
+      const fetchEvents = getEventsByMonth(todayYear, todayMonth, user.uid)
         .then((allEvents) => {
           updateUpcomingFromEvents(allEvents, user.uid);
           setAllCalendarEvents(allEvents);
@@ -268,7 +271,7 @@ export default function HomeClient() {
         });
 
       // 2. 最重要: TODO（カレンダー・リスト用）を最優先で取得・即時反映
-      const fetchTodos = Promise.all([getTodosForCalendar(), getGroups("todo")])
+      const fetchTodos = Promise.all([getTodosForCalendar(user.uid), getGroups("todo")])
         .then(([allTodos, tGroups]) => {
           setTodoGroups(tGroups);
           setAllCalendarTodos(allTodos);
@@ -354,6 +357,7 @@ export default function HomeClient() {
     title: string;
     groupId: string;
     type: "personal" | "couple";
+    isPrivate: boolean;
     uid: string;
     date?: string;
     dateMode?: "due" | "on";
@@ -370,6 +374,7 @@ export default function HomeClient() {
           title: data.title,
           groupId: data.groupId,
           type: data.type,
+          isPrivate: data.isPrivate,
           uid: data.uid,
           date: data.date || "",
           dateMode: data.dateMode || "due",
@@ -383,6 +388,7 @@ export default function HomeClient() {
           await addTodo({
             title: data.title,
             type: data.type,
+            isPrivate: data.isPrivate,
             uid: data.uid,
             groupId: data.groupId,
             dateMode: d.dateMode,
@@ -838,6 +844,11 @@ export default function HomeClient() {
                       <div key={e.id} className={styles.notificationSubItem} onClick={() => setOpenCalendarDate(e.startDate)} style={{ cursor: 'pointer', flexDirection: 'column', alignItems: 'flex-start', gap: '4px', width: '100%', boxSizing: 'border-box' }}>
                         <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                           <span className={`${styles.badge} ${badgeClass}`}>{typeLabel}</span>
+                          {e.isPrivate && (
+                            <span className={styles.badgePrivate} title="パートナーには表示されません">
+                              <i className="fa-solid fa-lock"></i> 自分専用
+                            </span>
+                          )}
                           <span style={{ fontSize: '12px', color: '#666', fontFamily: 'monospace', fontWeight: 'bold', letterSpacing: '1px' }}>{y}.{String(m).padStart(2, '0')}.{String(d).padStart(2, '0')}({day})</span>
                           <span className={styles.countdownBadge}>{countdownText}</span>
                         </div>
@@ -924,6 +935,11 @@ export default function HomeClient() {
                         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
                           <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                             <span className={`${styles.badge} ${badgeClass}`}>{typeLabel}</span>
+                            {t.isPrivate && (
+                              <span className={styles.badgePrivate} title="パートナーには表示されません">
+                                <i className="fa-solid fa-lock"></i> 自分専用
+                              </span>
+                            )}
                             <span style={{ fontSize: '12px', color: '#666', fontFamily: 'monospace', fontWeight: 'bold', letterSpacing: '1px' }}>{y}.{String(m).padStart(2, '0')}.{String(d).padStart(2, '0')}({day})</span>
                             <span className={styles.countdownBadge} style={badgeStyle}>{countdownText}</span>
                           </div>
@@ -1008,6 +1024,11 @@ export default function HomeClient() {
                         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
                           <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                             <span className={`${styles.badge} ${badgeClass}`}>{typeLabel}</span>
+                            {t.isPrivate && (
+                              <span className={styles.badgePrivate} title="パートナーには表示されません">
+                                <i className="fa-solid fa-lock"></i> 自分専用
+                              </span>
+                            )}
                             <span style={{ fontSize: '12px', color: '#666', fontFamily: 'monospace', fontWeight: 'bold', letterSpacing: '1px' }}>{y}.{String(m).padStart(2, '0')}.{String(d).padStart(2, '0')}({day})</span>
                             <span className={styles.countdownBadge} style={badgeStyle}>{countdownText}</span>
                           </div>
@@ -1075,6 +1096,11 @@ export default function HomeClient() {
                         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
                           <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                             <span className={`${styles.badge} ${badgeClass}`}>{typeLabel}</span>
+                            {t.isPrivate && (
+                              <span className={styles.badgePrivate} title="パートナーには表示されません">
+                                <i className="fa-solid fa-lock"></i> 自分専用
+                              </span>
+                            )}
                             <span className={styles.countdownBadge} style={{ background: '#f5f0fa', color: '#7a5ba0', borderColor: '#7a5ba0' }}>🏷️ 期限なし</span>
                           </div>
                           <span className={`${styles.notificationTitle} ${t.isCompleted ? styles.titleCompleted : ""}`}>{t.title}</span>

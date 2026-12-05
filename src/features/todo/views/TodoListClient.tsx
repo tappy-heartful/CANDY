@@ -7,6 +7,7 @@ import { addTodo, addTodoStep, addGroup, toggleTodoStep, updateTodo, deleteTodo,
 import { useAuth } from "@/src/contexts/AuthContext";
 import { showDialog, showSpinner, hideSpinner, errorLog } from "@/src/lib/functions";
 import { getPartnerData } from "@/src/features/user/api/user-client-service";
+import { isVisibleToUser } from "@/src/lib/visibility";
 import styles from "./TodoList.module.css";
 import TodoModal from "../components/TodoModal";
 import BackToHome from "@/src/components/Common/BackToHome";
@@ -84,6 +85,7 @@ export default function TodoListClient({ initialTodos, initialGroups }: TodoList
     title: string;
     groupId: string;
     type: "personal" | "couple";
+    isPrivate: boolean;
     uid: string;
     date?: string;
     dateMode?: "due" | "on";
@@ -101,6 +103,7 @@ export default function TodoListClient({ initialTodos, initialGroups }: TodoList
           title: data.title,
           groupId: data.groupId,
           type: data.type,
+          isPrivate: data.isPrivate,
           uid: data.uid,
           date: data.date || "",
           dateMode: data.dateMode || "due",
@@ -115,6 +118,7 @@ export default function TodoListClient({ initialTodos, initialGroups }: TodoList
                   title: data.title,
                   groupId: data.groupId,
                   type: data.type,
+                  isPrivate: data.isPrivate,
                   uid: data.uid,
                   date: data.date || "",
                   dateMode: data.dateMode || "due",
@@ -131,6 +135,7 @@ export default function TodoListClient({ initialTodos, initialGroups }: TodoList
           const docRef = await addTodo({
             title: data.title,
             type: data.type,
+            isPrivate: data.isPrivate,
             uid: data.uid,
             groupId: data.groupId,
             dateMode: d.dateMode,
@@ -141,6 +146,7 @@ export default function TodoListClient({ initialTodos, initialGroups }: TodoList
             id: docRef.id,
             title: data.title,
             type: data.type,
+            isPrivate: data.isPrivate,
             uid: data.uid,
             groupId: data.groupId,
             dateMode: d.dateMode,
@@ -279,6 +285,7 @@ export default function TodoListClient({ initialTodos, initialGroups }: TodoList
   const visibleTodos = useMemo(() => {
     if (!user) return [];
     return todos.filter((t) => {
+      if (!isVisibleToUser(t, user.uid)) return false;
       if (t.type === "couple") return filterState.couple;
       const isMe = t.uid === user.uid;
       if (isMe) return filterState.me;
@@ -332,6 +339,11 @@ export default function TodoListClient({ initialTodos, initialGroups }: TodoList
               >
                 {todo.type === "couple" ? "2人" : todo.uid === user?.uid ? myLabel : partnerLabel}
               </span>
+              {todo.isPrivate && (
+                <span className={styles.badgePrivate} title="パートナーには表示されません">
+                  <i className="fa-solid fa-lock"></i> 自分専用
+                </span>
+              )}
               <span className={todo.isCompleted ? styles.titleCompleted : ""}>
                 {todo.title}
               </span>

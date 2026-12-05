@@ -11,6 +11,7 @@ import EventModal from "./EventModal";
 import DailyAgendaModal from "./DailyAgendaModal";
 import TodoModal from "@/src/features/todo/components/TodoModal";
 import { getEffectiveEventTimes } from "@/src/features/calendar/lib/event-utils";
+import { isVisibleToUser } from "@/src/lib/visibility";
 import styles from "./Calendar.module.css";
 
 interface CalendarViewProps {
@@ -206,7 +207,7 @@ export default function CalendarView({
     }
 
     let isCancelled = false;
-    getEventsByMonth(currentYear, targetMonth)
+    getEventsByMonth(currentYear, targetMonth, currentUserId)
       .then((newMonthEvents) => {
         if (isCancelled) return;
         const prevM = targetMonth === 1 ? 12 : targetMonth - 1;
@@ -383,8 +384,8 @@ export default function CalendarView({
 
     showSpinner();
     Promise.all([
-      getEventsByMonth(currentYear, currentMonth + 1), 
-      getTodosForCalendar(),
+      getEventsByMonth(currentYear, currentMonth + 1, currentUserId), 
+      getTodosForCalendar(currentUserId),
       getAnniversaries(currentUserId, partnerNickname !== "パートナー" ? "dummy" : null),
       getGroups("todo")
     ])
@@ -405,6 +406,7 @@ export default function CalendarView({
 
   const visibleEvents = useMemo(() => {
     return events.filter((e) => {
+      if (!isVisibleToUser(e, currentUserId)) return false;
       if (e.type === "couple") return filterState.eventsCouple;
       const isMe = e.uid === currentUserId;
       if (isMe) return filterState.eventsMe;
@@ -414,6 +416,7 @@ export default function CalendarView({
 
   const visibleTodos = useMemo(() => {
     return todos.filter((t) => {
+      if (!isVisibleToUser(t, currentUserId)) return false;
       if (t.isCompleted && !filterState.todosShowCompleted) return false;
       if (!t.isCompleted && !filterState.todosShowUncompleted) return false;
 
@@ -598,7 +601,10 @@ export default function CalendarView({
           <div className={styles.timelineMainCol} style={{ borderLeftColor: color, opacity: item.isCompleted ? 0.4 : 1 }}>
             <div className={styles.timelineItemTitle} style={{ textDecoration: item.isCompleted ? 'line-through' : 'none' }}>
               <div className={styles.timelineIconCol} style={{ marginRight: '4px' }}>{icon}</div>
-              <span className={styles.timelineItemText}>{item.title}</span>
+              <span className={styles.timelineItemText}>
+                {item.isPrivate && <i className={`fa-solid fa-lock ${styles.privateLockIcon}`} title="自分専用"></i>}
+                {item.title}
+              </span>
             </div>
           </div>
         </div>
@@ -628,6 +634,7 @@ export default function CalendarView({
             <div className={styles.timelineItemTitle}>
               <div className={styles.timelineIconCol} style={{ marginRight: '4px' }}>{icon}</div>
               <span className={styles.timelineItemText}>
+                {item.isPrivate && <i className={`fa-solid fa-lock ${styles.privateLockIcon}`} title="自分専用"></i>}
                 {item.title} {item.note && <i className="fa-regular fa-file-lines"></i>}
               </span>
             </div>
@@ -869,6 +876,7 @@ export default function CalendarView({
       const isCompleted = item.isCompleted;
       return (
         <span key={`todo-${item.id}`} className={`${styles.todoPill} ${pillClass} ${isCompleted ? styles.todoCompleted : ""}`}>
+          {item.isPrivate && <i className={`fa-solid fa-lock ${styles.privateLockIcon}`} title="自分専用"></i>}
           <i className="fa-regular fa-square-check" style={{marginRight: '2px'}}></i>{item.title}
         </span>
       );
@@ -897,6 +905,7 @@ export default function CalendarView({
         key={`event-${item.id}`}
         className={`${spanClass} ${pillClass}`}
       >
+        {titleStr && item.isPrivate && <i className={`fa-solid fa-lock ${styles.privateLockIcon}`} title="自分専用"></i>}
         {titleStr || "\u00A0"}
       </span>
     );
@@ -1112,6 +1121,7 @@ export default function CalendarView({
     title: string;
     groupId: string;
     type: "personal" | "couple";
+    isPrivate: boolean;
     uid: string;
     date?: string;
     dateMode?: "due" | "on";
@@ -1128,6 +1138,7 @@ export default function CalendarView({
           title: data.title,
           groupId: data.groupId,
           type: data.type,
+          isPrivate: data.isPrivate,
           uid: data.uid,
           date: data.date || "",
           dateMode: data.dateMode || "due",
@@ -1142,6 +1153,7 @@ export default function CalendarView({
                   title: data.title,
                   groupId: data.groupId,
                   type: data.type,
+                  isPrivate: data.isPrivate,
                   uid: data.uid,
                   date: data.date || "",
                   dateMode: data.dateMode || "due",
@@ -1158,6 +1170,7 @@ export default function CalendarView({
           const docRef = await addTodo({
             title: data.title,
             type: data.type,
+            isPrivate: data.isPrivate,
             uid: data.uid,
             groupId: data.groupId,
             dateMode: d.dateMode,
@@ -1168,6 +1181,7 @@ export default function CalendarView({
             id: docRef.id,
             title: data.title,
             type: data.type,
+            isPrivate: data.isPrivate,
             uid: data.uid,
             groupId: data.groupId,
             dateMode: d.dateMode,

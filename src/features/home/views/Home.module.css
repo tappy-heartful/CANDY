@@ -1207,3 +1207,17 @@
 
 
 
+
+.badgePrivate {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: #f3e8ff;
+  color: #6b46c1;
+  border: 1px solid #d8b4fe;
+  white-space: nowrap;
+}

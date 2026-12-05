@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarEvent, Todo, Anniversary } from "@/src/lib/firestore/types";
 import { getEffectiveEventTimes } from "@/src/features/calendar/lib/event-utils";
+import { isVisibleToUser } from "@/src/lib/visibility";
 import styles from "./DailyAgenda.module.css";
 
 interface DailyAgendaModalProps {
@@ -82,30 +83,34 @@ export default function DailyAgendaModal({
     const partner: any[] = [];
 
     const items = [
-      ...events.map((e) => {
-        const eff = getEffectiveEventTimes(e, activeDateStr);
-        return {
-          ...e,
-          isTodo: false as const,
-          date: undefined,
-          isCompleted: undefined,
-          effStartTime: eff.startTime,
-          effEndTime: eff.endTime,
-          effIsAllDay: eff.isAllDay,
-        };
-      }),
-      ...todos.map((t) => ({
-        ...t,
-        isTodo: true as const,
-        isAllDay: undefined,
-        startDate: undefined,
-        endDate: undefined,
-        startTime: undefined,
-        endTime: undefined,
-        effStartTime: undefined,
-        effEndTime: undefined,
-        effIsAllDay: undefined,
-      })),
+      ...events
+        .filter((e) => isVisibleToUser(e, currentUserId))
+        .map((e) => {
+          const eff = getEffectiveEventTimes(e, activeDateStr);
+          return {
+            ...e,
+            isTodo: false as const,
+            date: undefined,
+            isCompleted: undefined,
+            effStartTime: eff.startTime,
+            effEndTime: eff.endTime,
+            effIsAllDay: eff.isAllDay,
+          };
+        }),
+      ...todos
+        .filter((t) => isVisibleToUser(t, currentUserId))
+        .map((t) => ({
+          ...t,
+          isTodo: true as const,
+          isAllDay: undefined,
+          startDate: undefined,
+          endDate: undefined,
+          startTime: undefined,
+          endTime: undefined,
+          effStartTime: undefined,
+          effEndTime: undefined,
+          effIsAllDay: undefined,
+        })),
     ];
 
     items.forEach((item) => {
@@ -311,7 +316,10 @@ export default function DailyAgendaModal({
     if (item.isAnniversary) {
       return (
         <div key={`anniv-card-${item.id}`} className={styles.timetableCard} style={{ background: '#f5f0fa', border: '1px solid #9B7CC3', color: '#7a5ba0', ...additionalStyle }}>
-          <span className={styles.timetableCardTitle}>{item.title}</span>
+          <span className={styles.timetableCardTitle}>
+          {item.isPrivate && <i className="fa-solid fa-lock" style={{ marginRight: "4px", fontSize: "0.85em" }} title="自分専用"></i>}
+          {item.title}
+        </span>
         </div>
       );
     }
@@ -349,6 +357,7 @@ export default function DailyAgendaModal({
             )}
           </span>
           <span className={styles.timetableCardTitle} style={{ textDecoration: item.isCompleted ? 'line-through' : 'none' }}>
+            {item.isPrivate && <i className="fa-solid fa-lock" style={{ marginRight: "4px", fontSize: "0.85em", color: "#7b5ba0" }} title="自分専用"></i>}
             {item.title}
           </span>
         </div>
@@ -377,7 +386,10 @@ export default function DailyAgendaModal({
         }}
         onClick={() => onEditEvent(item)}
       >
-        <span className={styles.timetableCardTitle}>{item.title}</span>
+        <span className={styles.timetableCardTitle}>
+          {item.isPrivate && <i className="fa-solid fa-lock" style={{ marginRight: "4px", fontSize: "0.85em" }} title="自分専用"></i>}
+          {item.title}
+        </span>
       </div>
     );
   };
@@ -765,7 +777,10 @@ export default function DailyAgendaModal({
                         <div className={styles.mainCol} style={{ borderLeftColor: color, opacity: item.isCompleted ? 0.4 : 1 }}>
                           <div className={styles.eventTitle} style={{ textDecoration: item.isCompleted ? 'line-through' : 'none' }}>
                             <div className={styles.iconCol} style={{ marginRight: '8px' }}>{icon}</div>
-                            <span>{item.title}</span>
+                            <span>
+                              {item.isPrivate && <i className="fa-solid fa-lock" style={{ marginRight: "5px", fontSize: "0.85em", color: "#7b5ba0" }} title="自分専用"></i>}
+                              {item.title}
+                            </span>
                           </div>
                         </div>
                       </div>
@@ -832,6 +847,13 @@ export default function DailyAgendaModal({
                           <div className={styles.eventTitle}>
                             <div className={styles.iconCol} style={{ marginRight: '8px' }}>{getEventIcon(item)}</div>
                             <span style={{ color: item.isAllDay ? 'white' : 'inherit' }}>
+                              {item.isPrivate && (
+                                <i
+                                  className="fa-solid fa-lock"
+                                  style={{ marginRight: "5px", fontSize: "0.85em", color: item.isAllDay ? "white" : "#7b5ba0" }}
+                                  title="自分専用"
+                                ></i>
+                              )}
                               {item.title} {item.note && <i className="fa-regular fa-clock" style={{ color: item.isAllDay ? 'rgba(255, 255, 255, 0.8)' : '#ccc' }}></i>}
                             </span>
                           </div>

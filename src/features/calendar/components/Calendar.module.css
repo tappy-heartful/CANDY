@@ -1388,3 +1388,27 @@
 
 
 
+
+/* 自分専用 (isPrivate) トグル・アイコン表示 */
+.privateToggleBox {
+  background: #faf7fd;
+  border: 1px solid #eadcf5;
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.privateHint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #7b5ba0;
+}
+
+.privateLockIcon {
+  font-size: 0.85em;
+  margin-right: 3px;
+  opacity: 0.9;
+}

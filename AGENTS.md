@@ -217,9 +217,15 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - **サービスコンセプト**: カップル向けプライベートライフマネジメントPWA。
 - **データ分離と共有モデル**:
   - 各データ（予定、TODO、ウィッシュリスト等）には `type: "personal" | "couple"` および `uid: string`（作成者）を持つ。
-  - `type === "couple"`: パートナーと共有。
-  - `type === "personal"`: 作成者本人のみに表示。
-  - リレーション判定関数（`checkEventRelation`, `checkTodoRelation`）により、本人とパートナーの権限および表示ラベル（【自分】【2人】）を一元判定する。
+  - `type === "couple"`: 2人共通の項目として表示・共有。
+  - `type === "personal"`: 個人の項目（デフォルトは相手からも閲覧可能）。
+  - **自分専用フラグ (`isPrivate?: boolean`)**（TODO・スケジュール対象）:
+    - デフォルトは `false`（または未設定）＝これまで通り相手にも表示される。
+    - `isPrivate === true` に設定した項目は、作成者本人（`uid === currentUserId`）にのみ表示され、パートナーの画面（カレンダー・デイリーアジェンダ・TODO一覧・ホーム画面）および LINE 通知（朝・夜・リマインダー）から完全に非表示となる。
+    - 登録・編集モーダル（`EventModal`, `TodoModal`）で「自分専用にする」を ON にすると区分／共有設定が自動で「自分」に切り替わり、「2人」や「パートナー」へ変更すると自動で OFF に戻る安全連動を実装。
+    - 共通可視性判定 `src/lib/visibility.ts`（`isVisibleToUser`, `filterVisibleItems`）を API 取得層・各 UI 層で多重適用し、`firestore.rules` でも `isPrivate == true` の本人以外による作成・更新・削除を禁止。
+    - 本人の画面上では鍵アイコン（`fa-lock`）や「自分専用」バッジにより、相手に見えない項目であることを一目で識別可能。
+  - リレーション判定関数（`checkEventRelation`, `checkTodoRelation`）により、本人とパートナーの通知権限および表示ラベル（【自分専用】【自分】【2人】）を一元判定する。
 
 ### 8.2. 各機能の設計と技術的工夫
 

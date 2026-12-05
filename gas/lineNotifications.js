@@ -304,20 +304,29 @@ function checkAllNotifications() {
  * イベントが通知対象かどうか、および「2人」「自分」の属性を判定する
  */
 function checkEventRelation(e, userId, partnerUid) {
+  // 自分専用フラグ (isPrivate: true) の予定は作成者本人のみに通知
+  if (e.isPrivate === true && e.uid !== userId) {
+    return { isTarget: false, isCouple: false, label: "" };
+  }
+
   const typeStr = (e.type || "").toString().trim().toLowerCase();
   const isCoupleType = typeStr === "couple";
   const isMe = e.uid === userId;
   const isPartner = partnerUid && e.uid === partnerUid;
 
-  // 1. type が 明示的に couple の場合
+  // 1. 自分専用かつ本人のイベント
+  if (e.isPrivate === true && isMe) {
+    return { isTarget: true, isCouple: false, label: "【自分専用】" };
+  }
+  // 2. type が 明示的に couple の場合
   if (isCoupleType) {
     return { isTarget: true, isCouple: true, label: "【2人】" };
   }
-  // 2. 自分が作成したイベント
+  // 3. 自分が作成したイベント
   if (isMe) {
     return { isTarget: true, isCouple: false, label: "【自分】" };
   }
-  // 3. パートナーが作成し、かつ type が明示的に personal でない場合（type未指定等の救済）
+  // 4. パートナーが作成し、かつ type が明示的に personal でない場合（type未指定等の救済）
   if (isPartner && typeStr !== "personal") {
     return { isTarget: true, isCouple: true, label: "【2人】" };
   }
@@ -329,20 +338,29 @@ function checkEventRelation(e, userId, partnerUid) {
  * TODOが通知対象かどうか、および「2人」「自分」の属性を判定する
  */
 function checkTodoRelation(t, userId, partnerUid) {
+  // 自分専用フラグ (isPrivate: true) のTODOは作成者本人のみに通知
+  if (t.isPrivate === true && t.uid !== userId) {
+    return { isTarget: false, isCouple: false, label: "" };
+  }
+
   const typeStr = (t.type || "").toString().trim().toLowerCase();
   const isCoupleType = typeStr === "couple";
   const isMe = t.uid === userId;
   const isPartner = partnerUid && t.uid === partnerUid;
 
-  // 1. type が 明示的に couple の場合
+  // 1. 自分専用かつ本人のTODO
+  if (t.isPrivate === true && isMe) {
+    return { isTarget: true, isCouple: false, label: "【自分専用】" };
+  }
+  // 2. type が 明示的に couple の場合
   if (isCoupleType) {
     return { isTarget: true, isCouple: true, label: "【2人】" };
   }
-  // 2. 自分が担当または作成したTODO
+  // 3. 自分が担当または作成したTODO
   if (isMe) {
     return { isTarget: true, isCouple: false, label: "【自分】" };
   }
-  // 3. パートナーが作成し、かつ type が明示的に personal でない場合（type未指定等の救済）
+  // 4. パートナーが作成し、かつ type が明示的に personal でない場合（type未指定等の救済）
   if (isPartner && typeStr !== "personal") {
     return { isTarget: true, isCouple: true, label: "【2人】" };
   }

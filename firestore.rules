@@ -27,9 +27,11 @@ service cloud.firestore {
     // ====== 各種共有データ ======
     // 相手に見せない考慮が不要になったため、すべて双方が読み取り可能（isSignedIn）
 
+    // 予定（isPrivate == true の自分専用データは本人以外の更新・削除を禁止し、画面・通知層でも非表示）
     match /events/{id} {
       allow read: if isSignedIn();
-      allow create, update, delete: if isSignedIn();
+      allow create: if isSignedIn() && (request.resource.data.isPrivate != true || request.resource.data.uid == request.auth.uid);
+      allow update, delete: if isSignedIn() && (resource.data.isPrivate != true || resource.data.uid == request.auth.uid);
     }
 
     match /daily_statuses/{id} {
@@ -44,9 +46,11 @@ service cloud.firestore {
       allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
     }
 
+    // TODO（isPrivate == true の自分専用データは本人以外の更新・削除を禁止し、画面・通知層でも非表示）
     match /todos/{id} {
       allow read: if isSignedIn();
-      allow create, update, delete: if isSignedIn();
+      allow create: if isSignedIn() && (request.resource.data.isPrivate != true || request.resource.data.uid == request.auth.uid);
+      allow update, delete: if isSignedIn() && (resource.data.isPrivate != true || resource.data.uid == request.auth.uid);
     }
 
     match /wishlist/{id} {

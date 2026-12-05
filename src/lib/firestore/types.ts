@@ -47,6 +47,7 @@ export interface Todo {
   steps?: TodoStep[];
   isCompleted: boolean;
   type: "personal" | "couple";
+  isPrivate?: boolean; // 自分専用フラグ（true: 作成者本人のみに表示、デフォルト/未設定: false = 相手にも見える）
   groupId: string;
   uid: string; // 作成者
   createdAt: number;
@@ -104,6 +105,7 @@ export interface CalendarEvent {
   note?: string;
   link?: string;
   type: "personal" | "couple";
+  isPrivate?: boolean; // 自分専用フラグ（true: 作成者本人のみに表示、デフォルト/未設定: false = 相手にも見える）
   uid: string; // 作成者
   createdAt: number;
   updatedAt: number;

@@ -1,7 +1,8 @@
-import { db } from "@/src/lib/firebase";
+import { auth, db } from "@/src/lib/firebase";
 import { collection, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, getDocs, query, orderBy, where } from "firebase/firestore";
 import { CalendarEvent, Todo } from "@/src/lib/firestore/types";
 import { toPlainObject } from "@/src/lib/firestore/utils";
+import { filterVisibleItems } from "@/src/lib/visibility";
 
 /**
  * 指定した年月のカレンダー（前後月および月跨ぎの連日予定含む）を確実にカバーする日付範囲（前月1日〜翌月末日）を算出
@@ -32,7 +33,11 @@ export function getMonthDateRange(year: number, month: number): { startDate: str
  * @param startDate 開始日 (YYYY-MM-DD)
  * @param endDate 終了日 (YYYY-MM-DD)
  */
-export async function getEventsByDateRange(startDate: string, endDate: string): Promise<CalendarEvent[]> {
+export async function getEventsByDateRange(
+  startDate: string,
+  endDate: string,
+  currentUserId?: string
+): Promise<CalendarEvent[]> {
   const ref = collection(db, "events");
   const q = query(
     ref,
@@ -41,7 +46,9 @@ export async function getEventsByDateRange(startDate: string, endDate: string): 
     orderBy("startDate", "asc")
   );
   const snap = await getDocs(q);
-  return snap.docs.map((d) => toPlainObject(d) as CalendarEvent);
+  const uid = currentUserId ?? auth.currentUser?.uid ?? null;
+  const items = snap.docs.map((d) => toPlainObject(d) as CalendarEvent);
+  return filterVisibleItems(items, uid);
 }
 
 /**
@@ -49,25 +56,33 @@ export async function getEventsByDateRange(startDate: string, endDate: string): 
  * @param year 年 (例: 2026)
  * @param month 月 (1〜12)
  */
-export async function getEventsByMonth(year: number, month: number): Promise<CalendarEvent[]> {
+export async function getEventsByMonth(
+  year: number,
+  month: number,
+  currentUserId?: string
+): Promise<CalendarEvent[]> {
   const { startDate, endDate } = getMonthDateRange(year, month);
-  return getEventsByDateRange(startDate, endDate);
+  return getEventsByDateRange(startDate, endDate, currentUserId);
 }
 
 /** クライアント認証済みSDKでイベントを取得（全件） */
-export async function getEvents(): Promise<CalendarEvent[]> {
+export async function getEvents(currentUserId?: string): Promise<CalendarEvent[]> {
   const ref = collection(db, "events");
   const q = query(ref, orderBy("startDate", "asc"));
   const snap = await getDocs(q);
-  return snap.docs.map((d) => toPlainObject(d) as CalendarEvent);
+  const uid = currentUserId ?? auth.currentUser?.uid ?? null;
+  const items = snap.docs.map((d) => toPlainObject(d) as CalendarEvent);
+  return filterVisibleItems(items, uid);
 }
 
 /** クライアント認証済みSDKでtodosを取得（全件） */
-export async function getTodosForCalendar(): Promise<Todo[]> {
+export async function getTodosForCalendar(currentUserId?: string): Promise<Todo[]> {
   const ref = collection(db, "todos");
   const q = query(ref, orderBy("createdAt", "desc"));
   const snap = await getDocs(q);
-  return snap.docs.map((d) => toPlainObject(d) as Todo);
+  const uid = currentUserId ?? auth.currentUser?.uid ?? null;
+  const items = snap.docs.map((d) => toPlainObject(d) as Todo);
+  return filterVisibleItems(items, uid);
 }
 
 export async function addEvent(data: Partial<CalendarEvent>) {

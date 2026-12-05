@@ -51,6 +51,7 @@ export default function EventModal({
 
   const [title, setTitle] = useState("");
   const [type, setType] = useState<"personal" | "couple">("couple");
+  const [isPrivate, setIsPrivate] = useState(false);
   const [uid, setUid] = useState("");
   const [isAllDay, setIsAllDay] = useState(true);
   const [startDate, setStartDate] = useState("");
@@ -78,6 +79,7 @@ export default function EventModal({
     const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     setTitle(event?.title || "");
     setType(event?.type || "couple");
+    setIsPrivate(Boolean(event?.isPrivate));
     setUid(event?.uid || currentUserId);
     setIsAllDay(event?.isAllDay ?? true);
     setStartDate(event?.startDate || todayStr);
@@ -110,15 +112,18 @@ export default function EventModal({
   };
 
   const executeSave = async (targetRange?: "only" | "all") => {
+    const finalType = isPrivate ? "personal" : type;
+    const finalUid = isPrivate ? currentUserId : (uid || currentUserId);
     const eventData: Partial<CalendarEvent> = {
       title: title.trim(),
-      type,
+      type: finalType,
+      isPrivate,
       isAllDay,
       startDate,
       endDate,
       note: note.trim(),
       link: link.trim(),
-      uid: uid || currentUserId,
+      uid: finalUid,
       ...(isAllDay ? {} : { startTime, endTime }),
     };
 
@@ -188,8 +193,9 @@ export default function EventModal({
     if (onCopy) {
       onCopy({
         title: title.trim(),
-        type,
-        uid,
+        type: isPrivate ? "personal" : type,
+        isPrivate,
+        uid: isPrivate ? currentUserId : uid,
         isAllDay,
         startDate,
         startTime: isAllDay ? "" : startTime,
@@ -310,12 +316,14 @@ export default function EventModal({
                 const val = e.target.value;
                 if (val === "couple") {
                   setType("couple");
+                  setIsPrivate(false);
                   setUid(event?.uid || currentUserId);
                 } else if (val === "me") {
                   setType("personal");
                   setUid(currentUserId);
                 } else if (val === "partner") {
                   setType("personal");
+                  setIsPrivate(false);
                   setUid(partnerUid || "");
                 }
               }}
@@ -327,6 +335,37 @@ export default function EventModal({
                 <option value="partner">{partnerNickname}の予定</option>
               )}
             </select>
+          </div>
+
+          <div className={styles.privateToggleBox}>
+            <div className={styles.toggleRow}>
+              <label className={styles.toggleLabel} htmlFor="event-is-private">
+                <i className="fa-solid fa-lock" style={{ marginRight: "6px", color: isPrivate ? "#9B7CC3" : "#999" }}></i>
+                自分専用にする（相手に表示しない）
+              </label>
+              <label className={styles.toggleSwitch}>
+                <input
+                  id="event-is-private"
+                  type="checkbox"
+                  checked={isPrivate}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setIsPrivate(checked);
+                    if (checked) {
+                      setType("personal");
+                      setUid(currentUserId);
+                    }
+                  }}
+                  disabled={!isEditable}
+                />
+                <span className={styles.slider}></span>
+              </label>
+            </div>
+            {isPrivate && (
+              <p className={styles.privateHint}>
+                {partnerNickname}のカレンダー・ホーム・LINE通知には表示されません（区分は「{myNickname}の予定」になります）。
+              </p>
+            )}
           </div>
 
           <div className={styles.toggleRow}>
