@@ -259,6 +259,10 @@ This version has breaking changes — APIs, conventions, and file structure may 
   - `startDate <= targetDate && endDate >= targetDate` で判定し、連日イベントを正確に描画。
 - **ビュー切り替え**:
   - グリッド表示（月間カレンダー）、タイムライン表示（時間軸リスト/カラム）、デイリーアジェンダ（1日の詳細モーダル）を完備。
+- **TODO の繰り返し登録・一括編集／削除（複数日付登録の廃止）**:
+  - 従来の複数日付（`+ 日付を追加`）登録を廃止し、カレンダー予定と同様の繰り返し登録機能へ統一（共通ユーティリティ `src/lib/recurrence.ts`）。
+  - `Todo` 型に `isRecurring?: boolean` と `recurrenceId?: string` を追加。新規作成時に日付が入力されている場合のみ「繰り返し登録する」トグルを表示し、間隔（1〜30）・単位（日／週／月／年）・月次／年次詳細（毎月N日・第X曜日／毎年M月N日・第X曜日）・繰り返し終了日および生成件数プレビューを設定可能。
+  - 繰り返しTODOの編集・削除時は適用範囲確認ポップアップ（「このTODOのみ」「すべての繰り返しTODOを一括」）を表示。一括変更時は日付シフトを自動適用しつつ編集対象以外の完了状態（`isCompleted`）を保持する安全設計（`todo-client-service.ts` の `createRecurringTodos`, `updateTodoWithRecurrence`, `deleteTodoWithRecurrence` を TODO一覧・カレンダー・ホーム画面で共通利用）。
 
 #### ② LINE通知・バックグラウンド連携 (`gas/lineNotifications.js`)
 

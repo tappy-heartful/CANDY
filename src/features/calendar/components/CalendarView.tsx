@@ -3,15 +3,23 @@
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import { CalendarEvent, Anniversary, Todo, User, Group, TodoStep } from "@/src/lib/firestore/types";
 import { getEvents, getEventsByMonth, getTodosForCalendar, addEvent, updateEvent, deleteEvent } from "@/src/features/calendar/api/calendar-client-service";
-import { addTodo, updateTodo, deleteTodo, getGroups } from "@/src/features/todo/api/todo-client-service";
+import {
+  addTodo,
+  updateTodo,
+  getGroups,
+  createRecurringTodos,
+  updateTodoWithRecurrence,
+  deleteTodoWithRecurrence,
+} from "@/src/features/todo/api/todo-client-service";
 import { getAnniversaries } from "@/src/features/anniversary/api/anniversary-client-service";
 import { updateProfile } from "@/src/features/user/api/user-client-service";
 import { showSpinner, hideSpinner, showDialog } from "@/src/lib/functions";
 import EventModal from "./EventModal";
 import DailyAgendaModal from "./DailyAgendaModal";
-import TodoModal from "@/src/features/todo/components/TodoModal";
+import TodoModal, { TodoModalSaveData } from "@/src/features/todo/components/TodoModal";
 import { getEffectiveEventTimes } from "@/src/features/calendar/lib/event-utils";
 import { isVisibleToUser } from "@/src/lib/visibility";
+import { RecurrenceTargetRange } from "@/src/lib/recurrence";
 import styles from "./Calendar.module.css";
 
 interface CalendarViewProps {
@@ -1117,82 +1125,90 @@ export default function CalendarView({
     setIsTodoModalOpen(true);
   };
 
-  const handleSaveTodo = async (data: {
-    title: string;
-    groupId: string;
-    type: "personal" | "couple";
-    isPrivate: boolean;
-    uid: string;
-    date?: string;
-    dateMode?: "due" | "on";
-    dates?: { date: string; dateMode: "due" | "on" }[];
-    steps?: TodoStep[];
-    isCompleted?: boolean;
-  }) => {
+  const handleSaveTodo = async (
+    data: TodoModalSaveData,
+    targetRange?: RecurrenceTargetRange
+  ) => {
     setIsTodoSubmitting(true);
     showSpinner();
     try {
       if (editingTodo) {
-        const nextIsCompleted = data.isCompleted !== undefined ? data.isCompleted : editingTodo.isCompleted;
-        await updateTodo(editingTodo.id, {
+        const nextIsCompleted =
+          data.isCompleted !== undefined ? data.isCompleted : editingTodo.isCompleted;
+        const results = await updateTodoWithRecurrence(
+          editingTodo,
+          {
+            title: data.title,
+            groupId: data.groupId,
+            type: data.type,
+            isPrivate: data.isPrivate,
+            uid: data.uid,
+            date: data.date || "",
+            dateMode: data.dateMode || "due",
+            steps: data.steps || [],
+            isCompleted: nextIsCompleted,
+          },
+          targetRange,
+          todos as Todo[]
+        );
+        const updateMap = new Map(results.map((r) => [r.id, r.updates]));
+        setTodos((prev) => {
+          const next = prev.map((t) => {
+            const updates = updateMap.get(t.id);
+            return updates ? { ...t, ...updates } : t;
+          });
+          onTodosChange?.(next);
+          return next;
+        });
+      } else if (data.isRecurring && data.recurrenceConfig && data.date) {
+        const addedTodos = await createRecurringTodos(
+          {
+            title: data.title,
+            groupId: data.groupId,
+            type: data.type,
+            isPrivate: data.isPrivate,
+            uid: data.uid,
+            date: data.date,
+            dateMode: data.dateMode || "due",
+            steps: data.steps || [],
+          },
+          data.recurrenceConfig
+        );
+        setTodos((prev) => {
+          const next = [...addedTodos, ...prev];
+          onTodosChange?.(next);
+          return next;
+        });
+      } else {
+        const docRef = await addTodo({
           title: data.title,
-          groupId: data.groupId,
           type: data.type,
           isPrivate: data.isPrivate,
           uid: data.uid,
-          date: data.date || "",
+          groupId: data.groupId,
           dateMode: data.dateMode || "due",
+          date: data.date || "",
           steps: data.steps || [],
-          isCompleted: nextIsCompleted,
         });
-        setTodos((prev) =>
-          prev.map((t) =>
-            t.id === editingTodo.id
-              ? {
-                  ...t,
-                  title: data.title,
-                  groupId: data.groupId,
-                  type: data.type,
-                  isPrivate: data.isPrivate,
-                  uid: data.uid,
-                  date: data.date || "",
-                  dateMode: data.dateMode || "due",
-                  steps: data.steps || [],
-                  isCompleted: nextIsCompleted,
-                }
-              : t
-          )
-        );
-      } else {
-        const dates = data.dates || [{ date: data.date || "", dateMode: data.dateMode || "due" }];
-        const addedTodos: Todo[] = [];
-        for (const d of dates) {
-          const docRef = await addTodo({
-            title: data.title,
-            type: data.type,
-            isPrivate: data.isPrivate,
-            uid: data.uid,
-            groupId: data.groupId,
-            dateMode: d.dateMode,
-            date: d.date,
-            steps: data.steps || [],
-          });
-          addedTodos.push({
-            id: docRef.id,
-            title: data.title,
-            type: data.type,
-            isPrivate: data.isPrivate,
-            uid: data.uid,
-            groupId: data.groupId,
-            dateMode: d.dateMode,
-            date: d.date,
-            isCompleted: false,
-            steps: data.steps || [],
-            createdAt: Date.now(),
-            updatedAt: Date.now(),
-          } as Todo);
-        }
-        setTodos((prev) => [...addedTodos, ...prev]);
+        const newTodo: Todo = {
+          id: docRef.id,
+          title: data.title,
+          type: data.type,
+          isPrivate: data.isPrivate,
+          uid: data.uid,
+          groupId: data.groupId,
+          dateMode: data.dateMode || "due",
+          date: data.date || "",
+          isCompleted: false,
+          steps: data.steps || [],
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        };
+        setTodos((prev) => {
+          const next = [newTodo, ...prev];
+          onTodosChange?.(next);
+          return next;
+        });
       }
       setIsTodoModalOpen(false);
       setEditingTodo(null);
@@ -1205,14 +1221,30 @@ export default function CalendarView({
     }
   };
 
-  const handleDeleteTodo = async (todoId: string) => {
-    const confirmed = await showDialog("本当にこのTODOを削除しますか？");
-    if (!confirmed) return;
+  const handleDeleteTodo = async (
+    todoId: string,
+    targetRange?: RecurrenceTargetRange
+  ) => {
+    const targetTodo = (todos as Todo[]).find((t) => t.id === todoId);
+    if (!targetRange) {
+      const confirmed = await showDialog("本当にこのTODOを削除しますか？");
+      if (!confirmed) return;
+    }
     setIsTodoSubmitting(true);
     showSpinner();
     try {
-      await deleteTodo(todoId);
-      setTodos((prev) => prev.filter((t) => t.id !== todoId));
+      const deletedIds = await deleteTodoWithRecurrence(
+        todoId,
+        targetTodo?.recurrenceId,
+        targetRange,
+        todos as Todo[]
+      );
+      const deletedSet = new Set(deletedIds);
+      setTodos((prev) => {
+        const next = prev.filter((t) => !deletedSet.has(t.id));
+        onTodosChange?.(next);
+        return next;
+      });
       setIsTodoModalOpen(false);
       setEditingTodo(null);
     } catch (e) {

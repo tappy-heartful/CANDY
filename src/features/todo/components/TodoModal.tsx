@@ -1,7 +1,31 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { Group, Todo, TodoStep } from "@/src/lib/firestore/types";
 import { showDialog } from "@/src/lib/functions";
+import {
+  RecurrenceConfig,
+  RecurrenceTargetRange,
+  RecurrenceUnit,
+  MonthlyRecurrenceOption,
+  YearlyRecurrenceOption,
+  calculateDefaultRecurrenceEndDate,
+  getRecurrenceOptionTexts,
+  generateRecurrenceDates,
+} from "@/src/lib/recurrence";
 import styles from "../views/TodoList.module.css";
+
+export interface TodoModalSaveData {
+  title: string;
+  groupId: string;
+  type: "personal" | "couple";
+  isPrivate: boolean;
+  uid: string;
+  date?: string;
+  dateMode?: "due" | "on";
+  steps?: TodoStep[];
+  isCompleted?: boolean;
+  isRecurring?: boolean;
+  recurrenceConfig?: RecurrenceConfig;
+}
 
 interface TodoModalProps {
   isOpen: boolean;
@@ -13,39 +37,12 @@ interface TodoModalProps {
   myNickname?: string;
   partnerNickname?: string;
   onClose: () => void;
-  onSave: (data: {
-    title: string;
-    groupId: string;
-    type: "personal" | "couple";
-    isPrivate: boolean;
-    uid: string;
-    date?: string;
-    dateMode?: "due" | "on";
-    dates?: { date: string; dateMode: "due" | "on" }[];
-    steps?: TodoStep[];
-    isCompleted?: boolean;
-  }) => Promise<void>;
+  onSave: (data: TodoModalSaveData, targetRange?: RecurrenceTargetRange) => Promise<void>;
   isSubmitting: boolean;
   onAddGroup?: () => void;
-  onDelete?: (todoId: string) => Promise<void>;
+  onDelete?: (todoId: string, targetRange?: RecurrenceTargetRange) => Promise<void>;
   onToggleComplete?: (todo: Todo) => Promise<void>;
-  onCopy?: (data: {
-    title: string;
-    groupId: string;
-    type: "personal" | "couple";
-    isPrivate: boolean;
-    uid: string;
-    date?: string;
-    dateMode?: "due" | "on";
-    dates?: { date: string; dateMode: "due" | "on" }[];
-    steps?: TodoStep[];
-  }) => Promise<void>;
-}
-
-interface DateSetting {
-  id: string;
-  date: string;
-  dateMode: "due" | "on";
+  onCopy?: (data: TodoModalSaveData) => Promise<void>;
 }
 
 export default function TodoModal({
@@ -62,7 +59,6 @@ export default function TodoModal({
   isSubmitting,
   onAddGroup,
   onDelete,
-  onToggleComplete,
   onCopy,
 }: TodoModalProps) {
   const [isCopyMode, setIsCopyMode] = useState(false);
@@ -73,12 +69,23 @@ export default function TodoModal({
   const [type, setType] = useState<"personal" | "couple">("personal");
   const [isPrivate, setIsPrivate] = useState(false);
   const [uid, setUid] = useState("");
-  const [dateSettings, setDateSettings] = useState<DateSetting[]>([]);
+  const [date, setDate] = useState("");
+  const [dateMode, setDateMode] = useState<"due" | "on">("due");
   const [steps, setSteps] = useState<TodoStep[]>([]);
   const [isCompleted, setIsCompleted] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [isToggling, setIsToggling] = useState(false);
-  const [isCopying, setIsCopying] = useState(false);
+  const [isCopying] = useState(false);
+
+  // 繰り返し設定ステート（新規作成時・日付入力ありの場合のみ有効）
+  const [isRecurring, setIsRecurring] = useState(false);
+  const [recurrenceInterval, setRecurrenceInterval] = useState(1);
+  const [recurrenceUnit, setRecurrenceUnit] = useState<RecurrenceUnit>("week");
+  const [monthlyOption, setMonthlyOption] = useState<MonthlyRecurrenceOption>("dayOfMonth");
+  const [yearlyOption, setYearlyOption] = useState<YearlyRecurrenceOption>("dayOfYear");
+  const [recurrenceEndDate, setRecurrenceEndDate] = useState("");
+
+  // 繰り返しTODOの編集・削除時の適用範囲確認ポップアップ
+  const [confirmMode, setConfirmMode] = useState<"save" | "delete" | null>(null);
 
   const prevGroupsLength = useRef(groups.length);
   const isInitialized = useRef(false);
@@ -98,28 +105,40 @@ export default function TodoModal({
   useEffect(() => {
     if (isOpen) {
       setIsCopyMode(false);
+      setConfirmMode(null);
+      setIsRecurring(false);
+      setRecurrenceInterval(1);
+      setRecurrenceUnit("week");
+      setMonthlyOption("dayOfMonth");
+      setYearlyOption("dayOfYear");
+
       if (todo) {
         setTitle(todo.title);
         setGroupId(todo.groupId || "");
         setType(todo.type);
         setIsPrivate(Boolean(todo.isPrivate));
         setUid(todo.uid || currentUserId);
-        setDateSettings([
-          { id: Math.random().toString(), date: todo.date || "", dateMode: todo.dateMode || "due" }
-        ]);
+        setDate(todo.date || "");
+        setDateMode(todo.dateMode || "due");
         setSteps(todo.steps || []);
         setIsCompleted(!!todo.isCompleted);
+        setRecurrenceEndDate(
+          todo.date ? calculateDefaultRecurrenceEndDate(todo.date, "week") : ""
+        );
       } else {
+        const initDate = defaultDate || "";
         setTitle("");
         setGroupId(getDefaultGroupId(groups));
         setType("personal");
         setIsPrivate(false);
         setUid(currentUserId);
-        setDateSettings([
-          { id: Math.random().toString(), date: defaultDate || "", dateMode: "due" }
-        ]);
+        setDate(initDate);
+        setDateMode("due");
         setSteps([]);
         setIsCompleted(false);
+        setRecurrenceEndDate(
+          initDate ? calculateDefaultRecurrenceEndDate(initDate, "week") : ""
+        );
       }
       prevGroupsLength.current = groups.length;
       isInitialized.current = groups.length > 0;
@@ -129,22 +148,39 @@ export default function TodoModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, todo, defaultDate]);
 
-  const handleAddDateSetting = () => {
-    setDateSettings((prev) => [
-      ...prev,
-      { id: Math.random().toString(), date: "", dateMode: "due" }
-    ]);
-  };
+  // 日付または繰り返し単位変更時にデフォルト終了日を更新
+  useEffect(() => {
+    if (date && recurrenceUnit) {
+      setRecurrenceEndDate(calculateDefaultRecurrenceEndDate(date, recurrenceUnit));
+    } else if (!date) {
+      setIsRecurring(false);
+      setRecurrenceEndDate("");
+    }
+  }, [date, recurrenceUnit]);
 
-  const handleRemoveDateSetting = (id: string) => {
-    setDateSettings((prev) => prev.filter((item) => item.id !== id));
-  };
+  const recurrenceOptionTexts = useMemo(() => getRecurrenceOptionTexts(date), [date]);
 
-  const handleUpdateDateSetting = (id: string, field: "date" | "dateMode", value: any) => {
-    setDateSettings((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, [field]: value } : item))
-    );
-  };
+  const previewRecurrenceCount = useMemo(() => {
+    if (isEdit || !isRecurring || !date || !recurrenceEndDate || recurrenceEndDate < date) {
+      return 0;
+    }
+    return generateRecurrenceDates(date, {
+      interval: recurrenceInterval,
+      unit: recurrenceUnit,
+      monthlyOption,
+      yearlyOption,
+      endDate: recurrenceEndDate,
+    }).length;
+  }, [
+    isEdit,
+    isRecurring,
+    date,
+    recurrenceInterval,
+    recurrenceUnit,
+    monthlyOption,
+    yearlyOption,
+    recurrenceEndDate,
+  ]);
 
   const handleAddStep = () => {
     const now = Date.now();
@@ -197,37 +233,80 @@ export default function TodoModal({
 
   if (!isOpen) return null;
 
-  const handleSave = () => {
-    const cleanSteps = steps.filter(s => s.title.trim() !== "");
+  const executeSave = async (targetRange?: RecurrenceTargetRange) => {
+    const cleanSteps = steps.filter((s) => s.title.trim() !== "");
     const finalType = isPrivate ? "personal" : type;
     const finalUid = isPrivate ? currentUserId : (uid || currentUserId);
-    if (isEdit) {
-      const firstSetting = dateSettings[0] || { date: "", dateMode: "due" };
-      onSave({
-        title,
-        groupId,
-        type: finalType,
-        isPrivate,
-        uid: finalUid,
-        date: firstSetting.date,
-        dateMode: firstSetting.dateMode as "due" | "on",
-        isCompleted,
-        steps: cleanSteps
-      });
-    } else {
-      onSave({
-        title,
-        groupId,
-        type: finalType,
-        isPrivate,
-        uid: finalUid,
-        dates: dateSettings.map((s) => ({
-          date: s.date,
-          dateMode: s.dateMode as "due" | "on"
-        })),
-        isCompleted,
-        steps: cleanSteps
-      });
+
+    const payload: TodoModalSaveData = {
+      title: title.trim(),
+      groupId,
+      type: finalType,
+      isPrivate,
+      uid: finalUid,
+      date,
+      dateMode,
+      isCompleted,
+      steps: cleanSteps,
+    };
+
+    if (!isEdit && isRecurring && date) {
+      payload.isRecurring = true;
+      payload.recurrenceConfig = {
+        interval: recurrenceInterval,
+        unit: recurrenceUnit,
+        monthlyOption,
+        yearlyOption,
+        endDate: recurrenceEndDate,
+      };
+    }
+
+    await onSave(payload, targetRange);
+  };
+
+  const handleSave = async () => {
+    if (!title.trim()) {
+      showDialog("タイトルを入力してください", true);
+      return;
+    }
+
+    if (!isEdit && isRecurring && date) {
+      if (!recurrenceEndDate || recurrenceEndDate < date) {
+        showDialog("繰り返し終了日は日付以降に設定してください", true);
+        return;
+      }
+    }
+
+    if (isEdit && todo?.isRecurring) {
+      setConfirmMode("save");
+      return;
+    }
+
+    await executeSave();
+  };
+
+  const handleDeleteClick = async () => {
+    if (!todo || !onDelete) return;
+
+    if (todo.isRecurring) {
+      setConfirmMode("delete");
+      return;
+    }
+
+    setIsDeleting(true);
+    await onDelete(todo.id);
+    setIsDeleting(false);
+  };
+
+  const handleConfirmAction = async (targetRange: RecurrenceTargetRange) => {
+    const mode = confirmMode;
+    setConfirmMode(null);
+    if (mode === "save") {
+      await executeSave(targetRange);
+    } else if (mode === "delete" && todo && onDelete) {
+      setIsDeleting(true);
+      await onDelete(todo.id, targetRange);
+      setIsDeleting(false);
     }
   };
 
@@ -239,6 +318,7 @@ export default function TodoModal({
     // ボタン押下時の確認ダイアログなしで、入力内容を保持したまま新規作成モードに切り替え
     setIsCopyMode(true);
     setIsCompleted(false);
+    setIsRecurring(false);
     setSteps((prev) => prev.map((s) => ({ ...s, isCompleted: false })));
 
     if (onCopy) {
@@ -246,21 +326,16 @@ export default function TodoModal({
         .filter((s) => s.title.trim() !== "")
         .map((s) => ({ ...s, isCompleted: false }));
 
-      const firstSetting = dateSettings[0] || { date: "", dateMode: "due" };
-
       onCopy({
         title: title.trim(),
         groupId,
         type: isPrivate ? "personal" : type,
         isPrivate,
         uid: isPrivate ? currentUserId : (uid || currentUserId),
-        date: firstSetting.date,
-        dateMode: firstSetting.dateMode as "due" | "on",
-        dates: dateSettings.map((s) => ({
-          date: s.date,
-          dateMode: s.dateMode as "due" | "on",
-        })),
+        date,
+        dateMode,
         steps: cleanSteps,
+        isRecurring: false,
       });
     }
   };
@@ -268,6 +343,40 @@ export default function TodoModal({
   return (
     <div className={styles.modalOverlay} onClick={onClose}>
       <div className={styles.todoModal} onClick={(e) => e.stopPropagation()}>
+        {confirmMode && (
+          <div className={styles.confirmOverlay}>
+            <div className={styles.confirmBox}>
+              <div className={styles.confirmMessage}>
+                このTODOは繰り返しTODOの一部です。<br />
+                {confirmMode === "save" ? "変更" : "削除"}の適用範囲を選択してください。
+              </div>
+              <div className={styles.confirmButtons}>
+                <button
+                  type="button"
+                  className={`${styles.confirmBtn} ${styles.btnConfirmOnly}`}
+                  onClick={() => handleConfirmAction("only")}
+                >
+                  このTODOのみ{confirmMode === "save" ? "変更" : "削除"}
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.confirmBtn} ${styles.btnConfirmAll}`}
+                  onClick={() => handleConfirmAction("all")}
+                >
+                  すべての繰り返しTODOを一括{confirmMode === "save" ? "変更" : "削除"}
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.confirmBtn} ${styles.btnConfirmCancel}`}
+                  onClick={() => setConfirmMode(null)}
+                >
+                  キャンセル
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className={styles.modalClose} onClick={onClose}>
           <i className="fa-solid fa-xmark"></i>
         </div>
@@ -414,47 +523,149 @@ export default function TodoModal({
           </div>
 
           <div className={styles.formGroup}>
-            <label className={styles.inputLabel}>日付 (オプション)</label>
-            {dateSettings.map((setting) => (
-              <div key={setting.id} className={styles.dateRowModal} style={{ marginBottom: '8px' }}>
-                <input
-                  type="date"
-                  className={styles.modalInputDate}
-                  value={setting.date}
-                  onChange={(e) => handleUpdateDateSetting(setting.id, "date", e.target.value)}
-                />
-                <select
-                  className={styles.modalSelectMode}
-                  value={setting.dateMode}
-                  onChange={(e) => handleUpdateDateSetting(setting.id, "dateMode", e.target.value as "due" | "on")}
-                >
-                  <option value="due">まで</option>
-                  <option value="on">に</option>
-                </select>
-                {todo === null && dateSettings.length > 1 && (
-                  <button
-                    type="button"
-                    className={styles.removeDateBtn}
-                    onClick={() => handleRemoveDateSetting(setting.id)}
-                    title="削除"
-                  >
-                    <i className="fa-solid fa-trash-can"></i>
-                  </button>
-                )}
-              </div>
-            ))}
-            {todo === null && (
-              <div style={{ display: 'flex' }}>
-                <button
-                  type="button"
-                  className={styles.addDateBtn}
-                  onClick={handleAddDateSetting}
-                >
-                  <i className="fa-solid fa-plus"></i> 日付を追加
-                </button>
-              </div>
-            )}
+            <label className={styles.inputLabel} htmlFor="todo-date-input">日付 (オプション)</label>
+            <div className={styles.dateRowModal}>
+              <input
+                id="todo-date-input"
+                type="date"
+                className={styles.modalInputDate}
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+              />
+              <select
+                aria-label="日付の種別"
+                className={styles.modalSelectMode}
+                value={dateMode}
+                onChange={(e) => setDateMode(e.target.value as "due" | "on")}
+              >
+                <option value="due">まで</option>
+                <option value="on">に</option>
+              </select>
+            </div>
           </div>
+
+          {/* 繰り返し登録（新規作成時かつ日付が設定されているとき） */}
+          {!isEdit && date && (
+            <div className={styles.formGroup}>
+              <div className={styles.privateToggleRow}>
+                <label className={styles.privateToggleLabel} htmlFor="todo-is-recurring">
+                  <i className="fa-solid fa-repeat" style={{ marginRight: "6px", color: isRecurring ? "#4db6ac" : "#999" }}></i>
+                  繰り返し登録する
+                </label>
+                <label className={styles.toggleSwitch}>
+                  <input
+                    id="todo-is-recurring"
+                    type="checkbox"
+                    checked={isRecurring}
+                    onChange={(e) => setIsRecurring(e.target.checked)}
+                  />
+                  <span className={styles.slider}></span>
+                </label>
+              </div>
+
+              {isRecurring && (
+                <div className={styles.recurrenceSettings}>
+                  <div className={styles.recurrenceRow}>
+                    <select
+                      aria-label="繰り返し間隔"
+                      className={styles.recurrenceSelect}
+                      value={recurrenceInterval}
+                      onChange={(e) => setRecurrenceInterval(Number(e.target.value))}
+                    >
+                      {[...Array(30)].map((_, idx) => (
+                        <option key={idx + 1} value={idx + 1}>
+                          {idx + 1}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="繰り返し単位"
+                      className={styles.recurrenceSelect}
+                      value={recurrenceUnit}
+                      onChange={(e) => setRecurrenceUnit(e.target.value as RecurrenceUnit)}
+                    >
+                      <option value="day">日</option>
+                      <option value="week">週</option>
+                      <option value="month">月</option>
+                      <option value="year">年</option>
+                    </select>
+                    <span>ごと</span>
+                  </div>
+
+                  {recurrenceUnit === "month" && (
+                    <div className={styles.recurrenceRadioGroup}>
+                      <label className={styles.recurrenceRadioLabel}>
+                        <input
+                          type="radio"
+                          name="todoMonthlyOption"
+                          value="dayOfMonth"
+                          checked={monthlyOption === "dayOfMonth"}
+                          onChange={() => setMonthlyOption("dayOfMonth")}
+                        />
+                        {recurrenceOptionTexts.dayOfMonth}
+                      </label>
+                      <label className={styles.recurrenceRadioLabel}>
+                        <input
+                          type="radio"
+                          name="todoMonthlyOption"
+                          value="dayOfWeek"
+                          checked={monthlyOption === "dayOfWeek"}
+                          onChange={() => setMonthlyOption("dayOfWeek")}
+                        />
+                        {recurrenceOptionTexts.dayOfWeek}
+                      </label>
+                    </div>
+                  )}
+
+                  {recurrenceUnit === "year" && (
+                    <div className={styles.recurrenceRadioGroup}>
+                      <label className={styles.recurrenceRadioLabel}>
+                        <input
+                          type="radio"
+                          name="todoYearlyOption"
+                          value="dayOfYear"
+                          checked={yearlyOption === "dayOfYear"}
+                          onChange={() => setYearlyOption("dayOfYear")}
+                        />
+                        {recurrenceOptionTexts.dayOfYear}
+                      </label>
+                      <label className={styles.recurrenceRadioLabel}>
+                        <input
+                          type="radio"
+                          name="todoYearlyOption"
+                          value="dayOfWeekOfYear"
+                          checked={yearlyOption === "dayOfWeekOfYear"}
+                          onChange={() => setYearlyOption("dayOfWeekOfYear")}
+                        />
+                        {recurrenceOptionTexts.dayOfWeekOfYear}
+                      </label>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className={styles.inputLabel} htmlFor="todo-recurrence-end-date">
+                      繰り返し終了日
+                    </label>
+                    <input
+                      id="todo-recurrence-end-date"
+                      type="date"
+                      className={styles.modalInputDate}
+                      value={recurrenceEndDate}
+                      onChange={(e) => setRecurrenceEndDate(e.target.value)}
+                      min={date}
+                      required
+                    />
+                  </div>
+
+                  {previewRecurrenceCount > 0 && (
+                    <p className={styles.recurrencePreview}>
+                      全 <strong>{previewRecurrenceCount}件</strong> のTODOとして登録されます
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           <div className={styles.formGroup}>
             <label className={styles.inputLabel}>ステップ (サブタスク)</label>
@@ -532,11 +743,7 @@ export default function TodoModal({
               <button
                 type="button"
                 className={styles.btnDelete}
-                onClick={async () => {
-                  setIsDeleting(true);
-                  await onDelete(todo.id);
-                  setIsDeleting(false);
-                }}
+                onClick={handleDeleteClick}
                 disabled={isSubmitting || isDeleting || isCopying}
                 title="TODOを削除"
               >

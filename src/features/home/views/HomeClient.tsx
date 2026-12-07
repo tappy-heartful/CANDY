@@ -10,7 +10,14 @@ import { getPartnerData, updateProfile } from "@/src/features/user/api/user-clie
 import { getDailyStatuses, saveDailyStatus } from "@/src/features/home/api/daily-status-client-service";
 import { notifyDailyStatusSaved, notifyDailyStatusCommented } from "@/src/features/home/api/daily-status-server-actions";
 import { getEventsByMonth, getTodosForCalendar } from "@/src/features/calendar/api/calendar-client-service";
-import { getGroups, addTodo, updateTodo, deleteTodo } from "@/src/features/todo/api/todo-client-service";
+import {
+  getGroups,
+  addTodo,
+  updateTodo,
+  createRecurringTodos,
+  updateTodoWithRecurrence,
+  deleteTodoWithRecurrence,
+} from "@/src/features/todo/api/todo-client-service";
 import { getAnniversaries } from "@/src/features/anniversary/api/anniversary-client-service";
 import { getAlbums, getRecentPhotos } from "@/src/features/album/api/album-client-service";
 import { Wishlist, User as FirestoreUser, DailyStatus, CalendarEvent, Group, Anniversary, Todo, Photo, TodoStep, ActualBudget } from "@/src/lib/firestore/types";
@@ -23,12 +30,13 @@ import DailyStatusModal from "../components/DailyStatusModal";
 import { useBreadcrumb } from "@/src/contexts/BreadcrumbContext";
 import GoalModal from "../components/GoalModal";
 import PhotoSlideshow from "../components/PhotoSlideshow";
-import TodoModal from "@/src/features/todo/components/TodoModal";
+import TodoModal, { TodoModalSaveData } from "@/src/features/todo/components/TodoModal";
 import BirthdayCelebration from "../components/BirthdayCelebration";
 import FireworksCanvas from "../components/FireworksCanvas";
 import ActualBudgetModal from "@/src/features/budget/components/ActualBudgetModal";
 import { isTodayBirthday } from "../utils/birthday";
 import { isVisibleToUser } from "@/src/lib/visibility";
+import { RecurrenceTargetRange } from "@/src/lib/recurrence";
 
 const CLOCK_THEMES = [
   "themePinkyRibbon",
@@ -353,55 +361,67 @@ export default function HomeClient() {
     }
   }, [user, userData]);
 
-  const handleSaveTodo = async (data: {
-    title: string;
-    groupId: string;
-    type: "personal" | "couple";
-    isPrivate: boolean;
-    uid: string;
-    date?: string;
-    dateMode?: "due" | "on";
-    dates?: { date: string; dateMode: "due" | "on" }[];
-    steps?: TodoStep[];
-    isCompleted?: boolean;
-  }) => {
+  const handleSaveTodo = async (
+    data: TodoModalSaveData,
+    targetRange?: RecurrenceTargetRange
+  ) => {
     if (!data.title || !user) return;
     setIsTodoSubmitting(true);
     try {
       if (editingTodo) {
-        const nextIsCompleted = data.isCompleted !== undefined ? data.isCompleted : editingTodo.isCompleted;
-        await updateTodo(editingTodo.id, {
-          title: data.title,
-          groupId: data.groupId,
-          type: data.type,
-          isPrivate: data.isPrivate,
-          uid: data.uid,
-          date: data.date || "",
-          dateMode: data.dateMode || "due",
-          steps: data.steps || [],
-          isCompleted: nextIsCompleted,
-        });
-        await refreshTodos(user.uid);
-      } else {
-        const dates = data.dates || [{ date: data.date || "", dateMode: data.dateMode || "due" }];
-        for (const d of dates) {
-          await addTodo({
+        const nextIsCompleted =
+          data.isCompleted !== undefined ? data.isCompleted : editingTodo.isCompleted;
+        await updateTodoWithRecurrence(
+          editingTodo,
+          {
             title: data.title,
+            groupId: data.groupId,
             type: data.type,
             isPrivate: data.isPrivate,
             uid: data.uid,
-            groupId: data.groupId,
-            dateMode: d.dateMode,
-            date: d.date,
+            date: data.date || "",
+            dateMode: data.dateMode || "due",
             steps: data.steps || [],
-          });
-        }
+            isCompleted: nextIsCompleted,
+          },
+          targetRange,
+          allCalendarTodos || undefined
+        );
+        await refreshTodos(user.uid);
+      } else if (data.isRecurring && data.recurrenceConfig && data.date) {
+        await createRecurringTodos(
+          {
+            title: data.title,
+            groupId: data.groupId,
+            type: data.type,
+            isPrivate: data.isPrivate,
+            uid: data.uid,
+            date: data.date,
+            dateMode: data.dateMode || "due",
+            steps: data.steps || [],
+          },
+          data.recurrenceConfig
+        );
+        await refreshTodos(user.uid);
+      } else {
+        await addTodo({
+          title: data.title,
+          type: data.type,
+          isPrivate: data.isPrivate,
+          uid: data.uid,
+          groupId: data.groupId,
+          dateMode: data.dateMode || "due",
+          date: data.date || "",
+          steps: data.steps || [],
+        });
         await refreshTodos(user.uid);
       }
       setIsTodoModalOpen(false);
       setEditingTodo(null);
     } catch (e) {
       console.error("Failed to save todo on home screen:", e);
+      errorLog("ホーム画面TODO保存", e);
+      showDialog("保存に失敗しました");
     } finally {
       setIsTodoSubmitting(false);
     }
@@ -418,15 +438,32 @@ export default function HomeClient() {
     }
   };
 
-  const handleDeleteTodo = async (todoId: string) => {
-    const confirmed = await showDialog("本当にこのTODOを削除しますか？");
-    if (!confirmed) return;
+  const handleDeleteTodo = async (
+    todoId: string,
+    targetRange?: RecurrenceTargetRange
+  ) => {
+    const targetTodo = (allCalendarTodos || []).find((t) => t.id === todoId);
+    if (!targetRange) {
+      const msg = targetTodo?.isRecurring
+        ? "この繰り返しTODO（この1件のみ）を削除しますか？\n※すべて一括削除する場合は編集画面の削除から行えます。"
+        : "本当にこのTODOを削除しますか？";
+      const confirmed = await showDialog(msg);
+      if (!confirmed) return;
+    }
     try {
-      await deleteTodo(todoId);
+      await deleteTodoWithRecurrence(
+        todoId,
+        targetTodo?.recurrenceId,
+        targetRange,
+        allCalendarTodos || undefined
+      );
       if (user) {
         await refreshTodos(user.uid);
       }
+      setIsTodoModalOpen(false);
+      setEditingTodo(null);
     } catch (e) {
+      errorLog("ホーム画面TODO削除", e);
       showDialog("削除に失敗しました");
     }
   };

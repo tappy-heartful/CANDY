@@ -945,3 +945,152 @@
   border: 1px solid #d8b4fe;
   white-space: nowrap;
 }
+
+/* 繰り返し設定・確認ポップアップ・バッジ */
+.recurrenceSettings {
+  background: #f8fcfb;
+  padding: 12px;
+  border-radius: 14px;
+  border: 2px dashed #a0e7d2;
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.recurrenceRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #555;
+}
+
+.recurrenceSelect {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 2px solid #a0e7d2;
+  font-size: 14px;
+  background: white;
+  outline: none;
+}
+
+.recurrenceRadioGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.recurrenceRadioLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #666;
+  cursor: pointer;
+}
+
+.recurrenceRadioLabel input {
+  accent-color: #4db6ac;
+}
+
+.recurrencePreview {
+  margin: 0;
+  font-size: 11.5px;
+  color: #0f766e;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+.confirmOverlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.4);
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  box-sizing: border-box;
+  border-radius: 24px;
+}
+
+.confirmBox {
+  background: white;
+  width: 100%;
+  max-width: 320px;
+  border-radius: 20px;
+  border: 3px solid #9b7cc3;
+  padding: 20px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.15);
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.confirmMessage {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #444;
+  line-height: 1.55;
+  margin-bottom: 14px;
+}
+
+.confirmButtons {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.confirmBtn {
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: none;
+  font-size: 13.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+
+.confirmBtn:hover {
+  opacity: 0.9;
+}
+
+.btnConfirmOnly {
+  background: #4db6ac;
+  color: white;
+}
+
+.btnConfirmAll {
+  background: #9b7cc3;
+  color: white;
+}
+
+.btnConfirmCancel {
+  background: white;
+  border: 2px solid #ddd;
+  color: #666;
+}
+
+.badgeRecurring {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 10px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: #e6fffa;
+  color: #0f766e;
+  border: 1px solid #99f6e4;
+  margin-left: 6px;
+  white-space: nowrap;
+}
