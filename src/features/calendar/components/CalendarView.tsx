@@ -61,7 +61,7 @@ const generateRecurrenceDates = (
   const dates: string[] = [startDate];
   const [startYear, startMonth, startDay] = startDate.split('-').map(Number);
   const baseDate = new Date(startYear, startMonth - 1, startDay);
-  
+
   const baseDayOfWeek = baseDate.getDay();
   const baseWeekNum = Math.ceil(startDay / 7);
 
@@ -384,7 +384,7 @@ export default function CalendarView({
 
     showSpinner();
     Promise.all([
-      getEventsByMonth(currentYear, currentMonth + 1, currentUserId), 
+      getEventsByMonth(currentYear, currentMonth + 1, currentUserId),
       getTodosForCalendar(currentUserId),
       getAnniversaries(currentUserId, partnerNickname !== "パートナー" ? "dummy" : null),
       getGroups("todo")
@@ -496,7 +496,7 @@ export default function CalendarView({
     const cells = [];
     const firstDayIndex = getFirstDayOfMonth(currentYear, currentMonth);
     const daysInMonth = getDaysInMonth(currentYear, currentMonth);
-    
+
     const prevMonth = currentMonth === 0 ? 11 : currentMonth - 1;
     const prevYear = currentMonth === 0 ? currentYear - 1 : currentYear;
     const daysInPrevMonth = getDaysInMonth(prevYear, prevMonth);
@@ -582,8 +582,8 @@ export default function CalendarView({
           }}
           style={{ cursor: isEditable ? 'pointer' : 'default' }}
         >
-          <div 
-            className={styles.timelineTimeCol} 
+          <div
+            className={styles.timelineTimeCol}
             style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
             onClick={(e) => {
               e.stopPropagation();
@@ -611,10 +611,10 @@ export default function CalendarView({
       );
     } else {
       return (
-        <div 
-          key={`event-${item.id}`} 
-          className={styles.timelineRow} 
-          onClick={() => handleEditEvent(item)} 
+        <div
+          key={`event-${item.id}`}
+          className={styles.timelineRow}
+          onClick={() => handleEditEvent(item)}
           style={{ alignItems: 'stretch', cursor: 'pointer' }}
         >
           <div className={styles.timelineTimeCol} style={{ justifyContent: 'center' }}>
@@ -627,8 +627,8 @@ export default function CalendarView({
               </div>
             )}
           </div>
-          <div 
-            className={`${styles.timelineMainCol} ${item.isAllDay ? styles.timelineMainColAllDay : ""}`} 
+          <div
+            className={`${styles.timelineMainCol} ${item.isAllDay ? styles.timelineMainColAllDay : ""}`}
             style={item.isAllDay ? { backgroundColor: color } : { borderLeftColor: color }}
           >
             <div className={styles.timelineItemTitle}>
@@ -694,11 +694,11 @@ export default function CalendarView({
         const aMulti = a.startDate !== a.endDate ? 1 : 0;
         const bMulti = b.startDate !== b.endDate ? 1 : 0;
         if (aMulti !== bMulti) return bMulti - aMulti;
-        
+
         const aStart = a.startDate || a.date;
         const bStart = b.startDate || b.date;
         if (aStart !== bStart) return aStart.localeCompare(bStart);
-        
+
         const aEnd = a.endDate || a.date;
         const bEnd = b.endDate || b.date;
         if (aEnd !== bEnd) return bEnd.localeCompare(aEnd);
@@ -782,11 +782,11 @@ export default function CalendarView({
         const aMulti = a.startDate !== a.endDate ? 1 : 0;
         const bMulti = b.startDate !== b.endDate ? 1 : 0;
         if (aMulti !== bMulti) return bMulti - aMulti;
-        
+
         const aStart = a.startDate || a.date;
         const bStart = b.startDate || b.date;
         if (aStart !== bStart) return aStart.localeCompare(bStart);
-        
+
         const aEnd = a.endDate || a.date;
         const bEnd = b.endDate || b.date;
         if (aEnd !== bEnd) return bEnd.localeCompare(aEnd);
@@ -953,9 +953,9 @@ export default function CalendarView({
           // すべての繰り返し予定を一括変更
           const diffStart = getDaysDiff(activeModalEvent.startDate!, eventData.startDate || activeModalEvent.startDate!);
           const diffEnd = getDaysDiff(activeModalEvent.endDate!, eventData.endDate || activeModalEvent.endDate!);
-          
+
           const recurringEvents = events.filter((e) => e.recurrenceId === activeModalEvent.recurrenceId);
-          
+
           const updates = recurringEvents.map(async (e) => {
             const nextStartDate = shiftDateString(e.startDate, diffStart);
             const nextEndDate = shiftDateString(e.endDate, diffEnd);
@@ -967,7 +967,7 @@ export default function CalendarView({
             await updateEvent(e.id, dataToUpdate);
             return { id: e.id, data: dataToUpdate };
           });
-          
+
           const results = await Promise.all(updates);
           setEvents((prev) => {
             const next = prev.map((e) => {
@@ -995,7 +995,7 @@ export default function CalendarView({
           // 繰り返し予定の生成登録
           const recId = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
           const targetDates = generateRecurrenceDates(eventData.startDate!, recurrenceConfig);
-          
+
           const baseData = { ...eventData };
           delete (baseData as any).recurrenceConfig;
 
@@ -1017,7 +1017,7 @@ export default function CalendarView({
               updatedAt: Date.now(),
             } as CalendarEvent;
           });
-          
+
           const addedEvents = await Promise.all(creations);
           setEvents((prev) => {
             const next = [...prev, ...addedEvents];
@@ -1345,7 +1345,7 @@ export default function CalendarView({
   };
 
   return (
-    <div 
+    <div
       className={styles.calendarCard}
       onTouchStart={onTouchStart}
       onTouchMove={onTouchMove}
@@ -1496,7 +1496,7 @@ export default function CalendarView({
             }`}
             style={{
               transform: swipeX !== 0 ? `translateX(${swipeX}px)` : undefined,
-              opacity: swipeX !== 0 
+              opacity: swipeX !== 0
                 ? Math.max(0.5, 1 - Math.abs(swipeX) / (gridContainerRef.current?.clientWidth || 350))
                 : undefined,
               transition: isDragging ? "none" : "transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1)"
@@ -1703,15 +1703,15 @@ export default function CalendarView({
             const renderTimetableMiniCard = (item: any, additionalStyle?: React.CSSProperties) => {
               if (item.isAnniversary) {
                 return (
-                  <div 
-                    key={`anniv-mini-${item.id}`} 
-                    className={styles.timelineTimetableCard} 
-                    style={{ 
-                      background: '#f5f0fa', 
-                      border: '1px solid #9B7CC3', 
+                  <div
+                    key={`anniv-mini-${item.id}`}
+                    className={styles.timelineTimetableCard}
+                    style={{
+                      background: '#f5f0fa',
+                      border: '1px solid #9B7CC3',
                       color: '#7a5ba0',
                       ...additionalStyle
-                    }} 
+                    }}
                     title={item.title}
                   >
                     <span className={styles.timetableCardTitle}>{item.title}</span>
@@ -1723,12 +1723,12 @@ export default function CalendarView({
               if (item.isTodo) {
                 const color = item.type === "couple" ? "#9B7CC3" : (item.uid === currentUserId ? "#F7A8C4" : "#A0E7D2");
                 return (
-                  <div 
-                    key={`todo-mini-${item.id}`} 
-                    className={styles.timelineTimetableCard} 
-                    style={{ 
+                  <div
+                    key={`todo-mini-${item.id}`}
+                    className={styles.timelineTimetableCard}
+                    style={{
                       background: 'white',
-                      border: `1.5px solid ${color}`, 
+                      border: `1.5px solid ${color}`,
                       color: '#333',
                       opacity: item.isCompleted ? 0.4 : 1,
                       cursor: isEditable ? 'pointer' : 'default',
@@ -1749,18 +1749,18 @@ export default function CalendarView({
 
               const color = item.type === "couple" ? "#9B7CC3" : (item.uid === currentUserId ? "#F7A8C4" : "#A0E7D2");
               const isSolid = item.isAllDay;
-              const bgColor = isSolid 
-                ? color 
+              const bgColor = isSolid
+                ? color
                 : (item.type === "couple" ? "#f5f0fa" : (item.uid === currentUserId ? "#fdf2f8" : "#ebfcf7"));
-              const textColor = isSolid 
-                ? "white" 
+              const textColor = isSolid
+                ? "white"
                 : (item.type === "couple" ? "#7a5ba0" : (item.uid === currentUserId ? "#d15c85" : "#166534"));
               return (
-                <div 
-                  key={`event-mini-${item.id}`} 
-                  className={`${styles.timelineTimetableCard} ${isSolid ? styles.timelineTimetableCardSolid : ""}`} 
-                  style={{ 
-                    background: bgColor, 
+                <div
+                  key={`event-mini-${item.id}`}
+                  className={`${styles.timelineTimetableCard} ${isSolid ? styles.timelineTimetableCardSolid : ""}`}
+                  style={{
+                    background: bgColor,
                     color: textColor,
                     border: isSolid ? 'none' : `1px solid ${color}`,
                     cursor: 'pointer',
@@ -1814,9 +1814,9 @@ export default function CalendarView({
 
                 {isColumnMode ? (
                   <div className={styles.timelineTimetableWrapper}>
-                    <div 
-                      className={styles.timelineTimetableGrid} 
-                      style={{ 
+                    <div
+                      className={styles.timelineTimetableGrid}
+                      style={{
                         display: 'grid',
                         gridTemplateColumns: `40px ${colCount === 2 ? 'minmax(0, 1fr) minmax(0, 1fr)' : 'minmax(0, 1fr)'}`,
                         gridTemplateRows: gridRowsStyle,
@@ -1831,14 +1831,14 @@ export default function CalendarView({
 
                       {/* 区切り線 */}
                       {cardTimetableData.rowMap.divider && (
-                        <div 
-                          style={{ 
-                            gridRow: cardTimetableData.rowMap.divider, 
-                            gridColumn: '1 / -1', 
-                            borderTop: '1.5px dashed #e8e5ed', 
+                        <div
+                          style={{
+                            gridRow: cardTimetableData.rowMap.divider,
+                            gridColumn: '1 / -1',
+                            borderTop: '1.5px dashed #e8e5ed',
                             margin: '4px 0',
-                            height: '0' 
-                          }} 
+                            height: '0'
+                          }}
                         />
                       )}
 
@@ -1970,11 +1970,11 @@ export default function CalendarView({
                         const isLast = i === cardTimetableData.timePoints.length - 1;
                         const gridRow = isLast ? cardTimetableData.rowMap.slotsStart! + i - 1 : cardTimetableData.rowMap.slotsStart! + i;
                         return (
-                          <div 
-                            key={`time-tick-mini-${i}`} 
-                            className={styles.timelineTimeCell} 
-                            style={{ 
-                              gridRow, 
+                          <div
+                            key={`time-tick-mini-${i}`}
+                            className={styles.timelineTimeCell}
+                            style={{
+                              gridRow,
                               gridColumn: 1,
                               background: 'none',
                               border: 'none',
@@ -1996,7 +1996,7 @@ export default function CalendarView({
                       {cardTimetableData.timeEvents.map(item => {
                         const startIdx = cardTimetableData.rowMap.slotsStart! + cardTimetableData.timePoints.indexOf(item.effStartTime || item.startTime);
                         const endIdx = cardTimetableData.rowMap.slotsStart! + cardTimetableData.timePoints.indexOf(cardTimetableData.getNormalizedEndTime(item));
-                        
+
                         let col = 2;
                         if (colCount === 2) {
                           if (item.type === 'couple') {
@@ -2007,15 +2007,15 @@ export default function CalendarView({
                             col = 3;
                           }
                         }
-                        
+
                         const isCoupleEvent = item.type === 'couple';
-                        
+
                         return (
-                          <div 
-                            key={`time-event-mini-${item.id}`} 
-                            className={styles.timelineItemCell} 
-                            style={{ 
-                              gridRow: `${startIdx} / ${endIdx}`, 
+                          <div
+                            key={`time-event-mini-${item.id}`}
+                            className={styles.timelineItemCell}
+                            style={{
+                              gridRow: `${startIdx} / ${endIdx}`,
                               gridColumn: (colCount === 2 && isCoupleEvent) ? '2 / 4' : col,
                               zIndex: isCoupleEvent ? 2 : 1,
                               height: '100%',
@@ -2030,22 +2030,22 @@ export default function CalendarView({
                       {/* 時間枠用の空セル */}
                       {cardTimetableData.slots.map((slot, i) => {
                         const gridRow = cardTimetableData.rowMap.slotsStart! + i;
-                        
-                        const hasCoupleInSlot = cardTimetableData.timeEvents.some(item => 
-                          item.type === 'couple' && 
-                          (item.effStartTime || item.startTime) < slot.end && 
+
+                        const hasCoupleInSlot = cardTimetableData.timeEvents.some(item =>
+                          item.type === 'couple' &&
+                          (item.effStartTime || item.startTime) < slot.end &&
                           cardTimetableData.getNormalizedEndTime(item) > slot.start
                         );
-                        const hasMeInSlot = cardTimetableData.timeEvents.some(item => 
-                          item.uid === currentUserId && 
-                          item.type !== 'couple' && 
-                          (item.effStartTime || item.startTime) < slot.end && 
+                        const hasMeInSlot = cardTimetableData.timeEvents.some(item =>
+                          item.uid === currentUserId &&
+                          item.type !== 'couple' &&
+                          (item.effStartTime || item.startTime) < slot.end &&
                           cardTimetableData.getNormalizedEndTime(item) > slot.start
                         );
-                        const hasPartnerInSlot = cardTimetableData.timeEvents.some(item => 
-                          item.uid !== currentUserId && 
-                          item.type !== 'couple' && 
-                          (item.effStartTime || item.startTime) < slot.end && 
+                        const hasPartnerInSlot = cardTimetableData.timeEvents.some(item =>
+                          item.uid !== currentUserId &&
+                          item.type !== 'couple' &&
+                          (item.effStartTime || item.startTime) < slot.end &&
                           cardTimetableData.getNormalizedEndTime(item) > slot.start
                         );
 

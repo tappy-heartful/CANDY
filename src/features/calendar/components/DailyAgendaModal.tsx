@@ -143,7 +143,7 @@ export default function DailyAgendaModal({
         if (aStart && bStart) {
           return aStart.localeCompare(bStart);
         }
-        
+
         // 片方だけ時間指定がある場合は、時間指定ありを後にする
         if (aStart && !bStart) return 1;
         if (!aStart && bStart) return -1;
@@ -173,12 +173,12 @@ export default function DailyAgendaModal({
   // タイムライン用のデータを抽出・ソート・グリッド行割り当て
   const timetableData = useMemo(() => {
     if (coupleItems.length === 0 && myItems.length === 0 && partnerItems.length === 0 && anniversaries.length === 0) {
-      return { 
-        slots: [] as { start: string; end: string }[], 
-        timePoints: [] as string[], 
-        rowMap: {} as Record<string, number>, 
-        totalRows: 1, 
-        showMe: false, 
+      return {
+        slots: [] as { start: string; end: string }[],
+        timePoints: [] as string[],
+        rowMap: {} as Record<string, number>,
+        totalRows: 1,
+        showMe: false,
         showPartner: false,
         hasCouple: false,
         timeEvents: [] as any[],
@@ -325,16 +325,16 @@ export default function DailyAgendaModal({
     }
 
     const isEditable = true;
-    
+
     if (item.isTodo) {
       const color = item.type === "couple" ? "#9B7CC3" : (item.uid === currentUserId ? "#F7A8C4" : "#A0E7D2");
       return (
-        <div 
-          key={`todo-card-${item.id}`} 
-          className={styles.timetableCard} 
-          style={{ 
-            background: 'white', 
-            border: `2px solid ${color}`, 
+        <div
+          key={`todo-card-${item.id}`}
+          className={styles.timetableCard}
+          style={{
+            background: 'white',
+            border: `2px solid ${color}`,
             color: '#333',
             opacity: item.isCompleted ? 0.4 : 1,
             cursor: isEditable ? 'pointer' : 'default',
@@ -366,19 +366,19 @@ export default function DailyAgendaModal({
 
     const color = item.type === "couple" ? "#9B7CC3" : (item.uid === currentUserId ? "#F7A8C4" : "#A0E7D2");
     const isSolid = item.isAllDay;
-    const bgColor = isSolid 
-      ? color 
+    const bgColor = isSolid
+      ? color
       : (item.type === "couple" ? "#f5f0fa" : (item.uid === currentUserId ? "#fdf2f8" : "#ebfcf7"));
-    const textColor = isSolid 
-      ? "white" 
+    const textColor = isSolid
+      ? "white"
       : (item.type === "couple" ? "#7a5ba0" : (item.uid === currentUserId ? "#d15c85" : "#166534"));
 
     return (
-      <div 
-        key={`event-card-${item.id}`} 
-        className={`${styles.timetableCard} ${isSolid ? styles.timetableCardSolid : ""}`} 
-        style={{ 
-          background: bgColor, 
+      <div
+        key={`event-card-${item.id}`}
+        className={`${styles.timetableCard} ${isSolid ? styles.timetableCardSolid : ""}`}
+        style={{
+          background: bgColor,
           color: textColor,
           border: isSolid ? 'none' : `1px solid ${color}`,
           cursor: 'pointer',
@@ -442,13 +442,13 @@ export default function DailyAgendaModal({
         {(coupleItems.length > 0 || myItems.length > 0 || partnerItems.length > 0 || anniversaries.length > 0) && (
           <div className={styles.modeSelectRow}>
             <div className={styles.modeSelectTabs}>
-              <button 
+              <button
                 className={`${styles.modeTab} ${displayMode === "list" ? styles.modeTabActive : ""}`}
                 onClick={() => handleDisplayModeChange("list")}
               >
                 リスト
               </button>
-              <button 
+              <button
                 className={`${styles.modeTab} ${displayMode === "timeline" ? styles.modeTabActive : ""}`}
                 onClick={() => handleDisplayModeChange("timeline")}
               >
@@ -463,9 +463,9 @@ export default function DailyAgendaModal({
             <div className={styles.emptyState}>予定・TODOはありません</div>
           ) : displayMode === "timeline" ? (
             <div className={styles.timetableWrapper}>
-              <div 
-                className={styles.timetableGrid} 
-                style={{ 
+              <div
+                className={styles.timetableGrid}
+                style={{
                   gridTemplateColumns: `60px ${colCount === 2 ? 'minmax(0, 1fr) minmax(0, 1fr)' : 'minmax(0, 1fr)'}`,
                   gridTemplateRows: gridRowsStyle,
                   gap: '6px'
@@ -486,14 +486,14 @@ export default function DailyAgendaModal({
 
                 {/* 区切り線 */}
                 {rowMap.divider && (
-                  <div 
-                    style={{ 
-                      gridRow: rowMap.divider, 
-                      gridColumn: '1 / -1', 
-                      borderTop: '2px dashed #e8e5ed', 
+                  <div
+                    style={{
+                      gridRow: rowMap.divider,
+                      gridColumn: '1 / -1',
+                      borderTop: '2px dashed #e8e5ed',
                       margin: '6px 0',
-                      height: '0' 
-                    }} 
+                      height: '0'
+                    }}
                   />
                 )}
 
@@ -625,11 +625,11 @@ export default function DailyAgendaModal({
                   const isLast = i === timePoints.length - 1;
                   const gridRow = isLast ? rowMap.slotsStart! + i - 1 : rowMap.slotsStart! + i;
                   return (
-                    <div 
-                      key={`time-tick-${i}`} 
-                      className={styles.timeCell} 
-                      style={{ 
-                        gridRow, 
+                    <div
+                      key={`time-tick-${i}`}
+                      className={styles.timeCell}
+                      style={{
+                        gridRow,
                         gridColumn: 1,
                         background: 'none',
                         border: 'none',
@@ -651,7 +651,7 @@ export default function DailyAgendaModal({
                 {timeEvents.map(item => {
                   const startIdx = rowMap.slotsStart! + timePoints.indexOf(item.effStartTime || item.startTime);
                   const endIdx = rowMap.slotsStart! + timePoints.indexOf(getNormalizedEndTime(item));
-                  
+
                   let col = 2;
                   if (colCount === 2) {
                     if (item.type === 'couple') {
@@ -662,15 +662,15 @@ export default function DailyAgendaModal({
                       col = 3;
                     }
                   }
-                  
+
                   const isCoupleEvent = item.type === 'couple';
-                  
+
                   return (
-                    <div 
-                      key={`time-event-${item.id}`} 
-                      className={styles.itemCell} 
-                      style={{ 
-                        gridRow: `${startIdx} / ${endIdx}`, 
+                    <div
+                      key={`time-event-${item.id}`}
+                      className={styles.itemCell}
+                      style={{
+                        gridRow: `${startIdx} / ${endIdx}`,
                         gridColumn: (colCount === 2 && isCoupleEvent) ? '2 / 4' : col,
                         zIndex: isCoupleEvent ? 2 : 1,
                         height: '100%',
@@ -685,22 +685,22 @@ export default function DailyAgendaModal({
                 {/* 時間枠用の空セル */}
                 {slots.map((slot, i) => {
                   const gridRow = rowMap.slotsStart! + i;
-                  
-                  const hasCoupleInSlot = timeEvents.some(item => 
-                    item.type === 'couple' && 
-                    (item.effStartTime || item.startTime) < slot.end && 
+
+                  const hasCoupleInSlot = timeEvents.some(item =>
+                    item.type === 'couple' &&
+                    (item.effStartTime || item.startTime) < slot.end &&
                     getNormalizedEndTime(item) > slot.start
                   );
-                  const hasMeInSlot = timeEvents.some(item => 
-                    item.uid === currentUserId && 
-                    item.type !== 'couple' && 
-                    (item.effStartTime || item.startTime) < slot.end && 
+                  const hasMeInSlot = timeEvents.some(item =>
+                    item.uid === currentUserId &&
+                    item.type !== 'couple' &&
+                    (item.effStartTime || item.startTime) < slot.end &&
                     getNormalizedEndTime(item) > slot.start
                   );
-                  const hasPartnerInSlot = timeEvents.some(item => 
-                    item.uid !== currentUserId && 
-                    item.type !== 'couple' && 
-                    (item.effStartTime || item.startTime) < slot.end && 
+                  const hasPartnerInSlot = timeEvents.some(item =>
+                    item.uid !== currentUserId &&
+                    item.type !== 'couple' &&
+                    (item.effStartTime || item.startTime) < slot.end &&
                     getNormalizedEndTime(item) > slot.start
                   );
 
@@ -758,8 +758,8 @@ export default function DailyAgendaModal({
                         }}
                         style={{ cursor: isEditable ? 'pointer' : 'default' }}
                       >
-                        <div 
-                          className={styles.timeCol} 
+                        <div
+                          className={styles.timeCol}
                           style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                           onClick={(e) => {
                             e.stopPropagation();
@@ -829,7 +829,7 @@ export default function DailyAgendaModal({
                                 );
                               }
                             }
-                            
+
                             return item.isAllDay ? (
                               <span className={styles.timeText} style={{ marginTop: '8px', alignSelf: 'flex-end' }}>終日</span>
                             ) : (
@@ -840,8 +840,8 @@ export default function DailyAgendaModal({
                             );
                           })()}
                         </div>
-                        <div 
-                          className={`${styles.mainCol} ${item.isAllDay ? styles.mainColAllDay : ""}`} 
+                        <div
+                          className={`${styles.mainCol} ${item.isAllDay ? styles.mainColAllDay : ""}`}
                           style={item.isAllDay ? { backgroundColor: color } : { borderLeftColor: color }}
                         >
                           <div className={styles.eventTitle}>
